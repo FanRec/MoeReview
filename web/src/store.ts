@@ -29,12 +29,28 @@ function pageToState(page: LearningPage | null): Partial<ExamForgeState> {
   }
 
   if (page.kind === "card") {
-    const content = page.content as Partial<Card>;
+    if (typeof page.content === "string") {
+      return {
+        currentView: "card",
+        card: {
+          title: page.title,
+          content: page.content,
+        },
+        quiz: null,
+        result: null,
+      };
+    }
+
+    const content = page.content as Partial<Card> & {
+      markdown?: string;
+      body?: string;
+      text?: string;
+    };
     return {
       currentView: "card",
       card: {
         title: String(content.title ?? page.title),
-        content: String(content.content ?? ""),
+        content: String(content.content ?? content.markdown ?? content.body ?? content.text ?? ""),
       },
       quiz: null,
       result: null,
