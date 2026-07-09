@@ -81,6 +81,60 @@ function killStaleInstances(): void {
   }
 }
 
+/**
+ * 强制释放 Web UI 端口。
+ *
+ * 只允许一个 ExamForge WebSocket 服务监听 3456。否则浏览器可能连到旧进程,
+ * 而 Agent 工具调用落到新进程,表现就是"Agent 说已渲染,前端却没东西"。
+ */
+function killPortOwner(port: number): void {
+  const currentPid = process.pid;
+  try {
+    if (process.platform === "win32") {
+      const output = execSync(`netstat -ano -p tcp | findstr :${port}`, {
+        encoding: "utf-8",
+        timeout: 5000,
+        windowsHide: true,
+      });
+      const pids = new Set<number>();
+      for (const line of output.split(/\r?\n/)) {
+        if (!line.includes("LISTENING")) continue;
+        const parts = line.trim().split(/\s+/);
+        const pid = Number(parts[parts.length - 1]);
+        if (Number.isInteger(pid) && pid > 0 && pid !== currentPid) {
+          pids.add(pid);
+        }
+      }
+      for (const pid of pids) {
+        try {
+          process.kill(pid);
+          console.error(`[examforge] Killed process PID ${pid} owning port ${port}`);
+        } catch {
+          // 进程可能已退出或无权限,继续启动并让 listen error 兜底。
+        }
+      }
+      return;
+    }
+
+    const output = execSync(`lsof -ti tcp:${port} -sTCP:LISTEN`, {
+      encoding: "utf-8",
+      timeout: 5000,
+    });
+    for (const raw of output.split(/\r?\n/)) {
+      const pid = Number(raw.trim());
+      if (!Number.isInteger(pid) || pid <= 0 || pid === currentPid) continue;
+      try {
+        process.kill(pid, "SIGTERM");
+        console.error(`[examforge] Killed process PID ${pid} owning port ${port}`);
+      } catch {
+        // 忽略
+      }
+    }
+  } catch {
+    // netstat/lsof 无匹配时会返回非零,这是正常情况。
+  }
+}
+
 /** Human-readable descriptions shown to the Agent in the tool list. */
 const TOOL_DESCRIPTIONS: Record<string, string> = {
   // Render class (Agent -> frontend)
@@ -131,6 +185,7 @@ async function main(): Promise<void> {
   // 单例保障:杀掉旧的 examforge 进程,避免端口冲突和 WS 连接错位。
   // 必须在 startHttpWsServer() 之前执行,确保新进程能拿到 3456 端口。
   killStaleInstances();
+  killPortOwner(3456);
 
   // 启动 HTTP + WebSocket 服务(托管前端 + 桥接 Agent 与浏览器)。
   // 重要:HTTP 启动失败不能让整个进程崩掉——MCP stdio 通信不依赖 HTTP,
