@@ -29,10 +29,13 @@ export function QuizView({ sendEvent }: QuizViewProps) {
   const currentQuestionIndex = useExamForgeStore((s) => s.currentQuestionIndex);
   const userAnswers = useExamForgeStore((s) => s.userAnswers);
   const favorites = useExamForgeStore((s) => s.favorites);
+  const pages = useExamForgeStore((s) => s.pages);
+  const currentPageIndex = useExamForgeStore((s) => s.currentPageIndex);
   const nextQuestion = useExamForgeStore((s) => s.nextQuestion);
   const prevQuestion = useExamForgeStore((s) => s.prevQuestion);
   const setUserAnswer = useExamForgeStore((s) => s.setUserAnswer);
   const addWrongAnswer = useExamForgeStore((s) => s.addWrongAnswer);
+  const currentPageId = pages[currentPageIndex]?.id;
 
   // sequential:当前题提交状态、对错反馈、是否查看答案
   const [submitted, setSubmitted] = useState(false);
@@ -124,7 +127,12 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     const next = !peeking;
     setPeeking(next);
     if (next) {
-      sendEvent({ event: "quiz_action", action: "peek_answer", id: currentQ.id });
+      sendEvent({
+        event: "activity_log",
+        activity: "peek_answer",
+        pageId: currentPageId,
+        payload: { questionId: currentQ.id },
+      });
     }
   };
 
@@ -361,7 +369,12 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     setPeekIds((prev) => {
       const next = { ...prev, [id]: !prev[id] };
       if (next[id]) {
-        sendEvent({ event: "quiz_action", action: "peek_answer", id });
+        sendEvent({
+          event: "activity_log",
+          activity: "peek_answer",
+          pageId: currentPageId,
+          payload: { questionId: id },
+        });
       }
       return next;
     });

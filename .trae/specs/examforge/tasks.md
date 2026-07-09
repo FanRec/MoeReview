@@ -127,6 +127,20 @@
   - [x] SubTask 22.4: 对话气泡 UI,问答历史同步发后端存 qa_memory.json(Agent 可 get_qa_history 读取)
   - [x] SubTask 22.5: 未配置 API Key 时隐藏即时问答选项,只显示 Agent 模式
 
+## 里程碑 10:追加式分页时间线
+
+- [x] Task 23: 将主内容模型从覆盖式画板改为追加式分页
+  - [x] SubTask 23.1: 后端新增 `pages.json` 与 `activity_log.json` 会话级持久化文件
+  - [x] SubTask 23.2: `show_card` / `show_quiz` / `show_result` 改为追加 `LearningPage`
+  - [x] SubTask 23.3: `clear_board` 改为追加新阶段标记页,不删除历史
+  - [x] SubTask 23.4: 新增 `create_pages` 支持 Agent 一次创建多个分页
+  - [x] SubTask 23.5: 前端主内容区新增分页导航、标题摘要、左右悬浮翻页按钮
+  - [x] SubTask 23.6: 前端切换会话/重连时拉取并显示当前会话分页时间线
+- [x] Task 24: 前端事件分级
+  - [x] SubTask 24.1: 查看答案改为 `activity_log`,不进入 Agent 消息队列
+  - [x] SubTask 24.2: 翻页行为写入 `activity_log`,不唤醒 Agent
+  - [x] SubTask 24.3: 新增 `get_pages` / `get_activity_log` 供 Agent 主动读取历史和被动交互记录
+
 # Task Dependencies
 
 - Task 1(技术 spike)是所有后续任务的前置:验证失败需调整交互模型

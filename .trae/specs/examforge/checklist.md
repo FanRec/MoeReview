@@ -43,6 +43,8 @@
 - [x] `get_wrong_answers(chapter?, since?)`:按章节/日期筛选错题
 - [x] `get_history(limit?)`:学习历史
 - [x] `get_qa_history()`:自定义模型问答记录
+- [x] `get_pages(limit?)`:读取追加式学习分页时间线
+- [x] `get_activity_log(limit?)`:读取不唤醒 Agent 的前端活动日志
 
 ## 执行类工具与代码沙箱
 
@@ -94,6 +96,16 @@
 - [x] `wait_for_response` 一次性批量返回队列消息
 - [x] 阻塞中用户有动作立即返回
 - [x] 消息发送显示"已记录"无等待感
+- [x] 查看答案/翻页等本地交互只写 `activity_log.json`,不进入 `wait_for_response`
+
+## 追加式分页时间线
+
+- [x] 主内容区采用 append-only 分页模型,不再用新内容覆盖旧内容
+- [x] `show_card` / `show_quiz` / `show_result` 均追加 `LearningPage`
+- [x] `create_pages` 支持 Agent 一次创建多个分页
+- [x] `clear_board` 不删除历史,仅追加新阶段标记页
+- [x] 分页包含标题、摘要、类型、页码、创建时间和修订状态
+- [x] 前端顶部显示当前页标题摘要,左下/右下悬浮翻页按钮,分页列表可快速跳转
 
 ## ~~本地知识匹配(已砍掉)~~
 

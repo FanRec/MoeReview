@@ -49,7 +49,65 @@ ExamForge 解决这个问题:它是一组 **MCP 工具 + Web 前端**,让任意�
 #### Scenario: Agent 推送卡片到浏览器
 - **WHEN** Agent 调用 `show_card`
 - **THEN** MCP Server 经 WebSocket 推送渲染指令到浏览器
-- **AND** 前端在主内容区渲染该卡片,替换原有内容
+- **AND** 系统创建一条新的学习分页并追加到当前会话时间线
+- **AND** 前端跳转到新分页,旧分页保留可回顾
+
+### Requirement: 追加式学习分页时间线
+
+系统 SHALL 以 append-only 的学习分页时间线作为主内容模型,而非单一画板覆盖模型。Agent 可以一次创建多个分页,也可以在已有分页基础上继续向后追加分页。每个分页 SHALL 包含:
+
+- `id`:分页唯一 id
+- `index`:会话内页码,从 0 开始递增
+- `title`:分页标题
+- `summary`:分页摘要,用于快速定位
+- `kind`: `card` / `quiz` / `result` / `mixed` / `system`
+- `content`:分页正文数据
+- `createdAt`:创建时间
+- `source`: `agent` / `system` / `user`
+- `status`: `published` / `draft` / `superseded`
+- `revision`:修订号
+- `previousPageId?` / `supersedesPageId?`:页面关系
+
+已发布分页正文 SHALL 默认不可原地修改。若需要纠错或改写,Agent SHALL 创建新分页并通过 `supersedesPageId` 指向旧分页,旧分页标记为 `superseded`。标题、摘要、标签等定位元数据可后续轻量调整。
+
+前端 SHALL 提供分页导航能力:
+- 主内容区顶部显示当前页码、标题、摘要
+- 左下角悬浮上一页按钮
+- 右下角悬浮下一页按钮
+- 分页列表显示页码、标题、摘要和类型,用于快速跳转
+- 用户停留在历史页时,新分页追加不应破坏历史数据;当前实现默认跳到最新页
+
+渲染工具兼容策略:
+- `show_card(title, content)` SHALL 追加 `kind=card` 分页
+- `show_quiz(mode, questions)` SHALL 追加 `kind=quiz` 分页
+- `show_result(results, summary)` SHALL 追加 `kind=result` 分页
+- `clear_board()` SHALL 不删除历史,仅追加一个 `kind=system` 的新阶段标记页
+- `create_pages(pages[])` SHALL 支持 Agent 一次追加多个分页
+
+#### Scenario: 一次生成教学页和练习页
+- **WHEN** Agent 调用 `create_pages` 传入两页:基础知识页与练习页
+- **THEN** 系统按顺序追加两个分页
+- **AND** 前端分页列表中显示两个标题与摘要
+- **AND** 用户可用左右悬浮按钮在两页间翻阅
+
+#### Scenario: 提交题目后继续教学
+- **WHEN** 用户提交答案,Agent 获取 `quiz_answer` 后调用 `show_result` 与 `show_card`
+- **THEN** 系统分别追加结果页与后续讲解页
+- **AND** 用户可翻回原题页、结果页和讲解页回顾
+
+### Requirement: 前端事件分级
+
+系统 SHALL 将前端交互分为三类:
+
+1. 本地事件:翻页、展开/折叠、查看答案、打开图片/PDF、切换主题/专注模式。此类事件不通知 Agent。
+2. 记录事件:查看答案、页面跳转、停留行为等写入 `activity_log.json`,但不进入 `wait_for_response` 队列。Agent 需要时可通过 `get_activity_log` 主动读取。
+3. 唤醒事件:提交答案、主动发消息、请求讲解、重做错题等进入消息队列,并在 Agent 阻塞于 `wait_for_response` 时立即唤醒。
+
+#### Scenario: 查看答案不打断 Agent
+- **WHEN** 用户在做题页点击"查看答案"
+- **THEN** 前端展示答案
+- **AND** MCP Server 将该行为写入 `activity_log.json`
+- **AND** 该行为不进入 `wait_for_response` 消息队列,不唤醒 Agent
 
 #### Scenario: 浏览器无 WebSocket 连接时降级
 - **WHEN** Agent 调用渲染类工具但浏览器未连接
@@ -60,10 +118,11 @@ ExamForge 解决这个问题:它是一组 **MCP 工具 + Web 前端**,让任意�
 
 系统 SHALL 提供以下渲染类工具,均由 Agent 调用、推送至前端:
 
-- `show_card(title, content)`:渲染一张知识卡片到主内容区,支持扩展 Markdown;新卡片替换旧卡片
-- `clear_board()`:清空主内容区
-- `show_quiz(mode, questions)`:渲染题目组进入做题模式,`mode` ∈ `sequential`(逐题,默认)/ `batch`(批量);`questions` 支持 `choice`/`fill`/`short_answer`/`code` 四种类型
-- `show_result(results, summary)`:渲染做题结果(对错、解析、用户答案、统计)
+- `show_card(title, content)`:追加一张 `card` 学习分页,支持扩展 Markdown
+- `clear_board()`:追加一个 `system` 新阶段标记页,不删除历史分页
+- `show_quiz(mode, questions)`:追加题目组分页并进入做题模式,`mode` ∈ `sequential`(逐题,默认)/ `batch`(批量);`questions` 支持 `choice`/`fill`/`short_answer`/`code` 四种类型
+- `show_result(results, summary)`:追加做题结果分页(对错、解析、用户答案、统计)
+- `create_pages(pages)`:一次追加多个学习分页,每页包含 `title`/`summary`/`kind`/`content`
 - `update_dashboard(widgets)`:更新侧边栏仪表盘,widget 类型 `stat`/`list`/`text`/`progress`
 - `set_progress(percent, label)`:设置顶部全局进度条
 - `set_session_title(title)`:设置当前会话名称

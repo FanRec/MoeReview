@@ -16,7 +16,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { existsSync, readFile, stat } from "node:fs";
 import { extname, join, normalize, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { toggleFavorite, readData } from "../state/persistence.js";
+import { appendActivityLog, toggleFavorite, readData } from "../state/persistence.js";
 import { pushEvent } from "../state/store.js";
 import {
   createSession,
@@ -161,6 +161,20 @@ async function handleWsMessage(raw: string): Promise<void> {
     return;
   }
 
+  // 纯前端活动日志:翻页/查看答案/展开折叠等只记录,默认不唤醒 Agent。
+  if (parsed.event === "activity_log") {
+    try {
+      await appendActivityLog({
+        event: String(parsed.activity ?? "unknown"),
+        pageId: typeof parsed.pageId === "string" ? parsed.pageId : undefined,
+        payload: parsed.payload,
+      });
+    } catch (err) {
+      console.error("[examforge] activity_log failed:", err);
+    }
+    return;
+  }
+
   // 获取收藏列表:前端切到收藏 tab 时请求,后端读 favorites.json 推回
   if (parsed.event === "get_favorites") {
     try {
@@ -221,6 +235,7 @@ async function handleWsMessage(raw: string): Promise<void> {
       console.error("[examforge] switch_session failed:", err);
     }
     await broadcastSessionsUpdate();
+    await broadcastPagesUpdate();
     // 切换会话后推送新会话的收藏列表,避免显示旧会话收藏
     await broadcastFavorites();
     return;
@@ -228,6 +243,7 @@ async function handleWsMessage(raw: string): Promise<void> {
 
   if (parsed.event === "list_sessions") {
     await broadcastSessionsUpdate();
+    await broadcastPagesUpdate();
     return;
   }
 
@@ -253,6 +269,12 @@ async function handleWsMessage(raw: string): Promise<void> {
 async function broadcastSessionsUpdate(): Promise<void> {
   const sessions = await listSessions();
   broadcast({ tool: "sessions_update", sessions, currentId: getCurrentSessionId() });
+}
+
+/** 推送当前会话的完整分页时间线。 */
+async function broadcastPagesUpdate(): Promise<void> {
+  const pages = await readData<unknown[]>("pages.json");
+  broadcast({ tool: "pages_update", pages });
 }
 
 /**

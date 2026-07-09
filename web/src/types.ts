@@ -7,7 +7,7 @@
 export type ConnectionStatus = "connecting" | "connected" | "disconnected";
 
 /** 主内容区当前视图 */
-export type CurrentView = "card" | "quiz" | "result" | "empty";
+export type CurrentView = "card" | "quiz" | "result" | "system" | "mixed" | "empty";
 
 /** 知识卡片(show_card 的载荷) */
 export interface Card {
@@ -78,6 +78,22 @@ export interface Result {
   summary?: ResultSummary;
 }
 
+/** 追加式学习分页。 */
+export interface LearningPage {
+  id: string;
+  index: number;
+  title: string;
+  summary: string;
+  kind: "card" | "quiz" | "result" | "mixed" | "system";
+  content: unknown;
+  createdAt: string;
+  source: "agent" | "system" | "user";
+  status: "published" | "draft" | "superseded";
+  revision: number;
+  previousPageId?: string;
+  supersedesPageId?: string;
+}
+
 /** 进度(set_progress 的载荷) */
 export interface Progress {
   percent: number;
@@ -130,6 +146,9 @@ export interface SessionMeta {
 export type ServerMessage =
   | { tool: "show_toast"; text: string; toastType?: ToastType }
   | { tool: "show_card"; title: string; content: string }
+  | { tool: "page_created"; page: LearningPage }
+  | { tool: "pages_created"; pages: LearningPage[] }
+  | { tool: "pages_update"; pages: LearningPage[] }
   | { tool: "set_progress"; percent: number; label?: string | null }
   | { tool: "set_session_title"; title: string }
   | { tool: "show_quiz"; mode: QuizMode; questions: QuizQuestion[] }

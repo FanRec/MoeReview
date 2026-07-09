@@ -15,6 +15,8 @@ import {
   type HistoryItem,
   type QaItem,
   type CardCacheItem,
+  type LearningPage,
+  type ActivityLogItem,
 } from "../state/persistence.js";
 
 export const dataTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHandler }> = {
@@ -79,6 +81,28 @@ export const dataTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHand
     handler: async () => {
       const qaHistory = await readData<QaItem[]>("qa_memory.json");
       return { qa_history: qaHistory, count: qaHistory.length };
+    },
+  },
+
+  get_pages: {
+    schema: z.object({
+      limit: z.number().int().positive().optional().describe("返回最近多少页,默认 50。"),
+    }),
+    handler: async (args) => {
+      const limit = (args.limit as number | undefined) ?? 50;
+      const pages = await readData<LearningPage[]>("pages.json");
+      return { pages: pages.slice(-limit), count: pages.length };
+    },
+  },
+
+  get_activity_log: {
+    schema: z.object({
+      limit: z.number().int().positive().optional().describe("返回最近多少条活动,默认 100。"),
+    }),
+    handler: async (args) => {
+      const limit = (args.limit as number | undefined) ?? 100;
+      const activities = await readData<ActivityLogItem[]>("activity_log.json");
+      return { activities: activities.slice(-limit), count: activities.length };
     },
   },
 };

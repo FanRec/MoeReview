@@ -6,6 +6,8 @@ import { useExamForgeStore } from "../store";
 import type { ClientEvent } from "../types";
 import { CardView } from "./CardView";
 import { EmptyView } from "./EmptyView";
+import { PageFallbackView } from "./PageFallbackView";
+import { PageNavigator } from "./PageNavigator";
 import { QuizView } from "./QuizView";
 import { ResultView } from "./ResultView";
 
@@ -19,10 +21,12 @@ export function MainContent({ sendEvent }: MainContentProps) {
 
   return (
     <main className="main-content">
+      <PageNavigator sendEvent={sendEvent} />
       {view === "empty" && <EmptyView />}
       {view === "card" && <CardView />}
       {view === "quiz" && <QuizView sendEvent={sendEvent} />}
       {view === "result" && <ResultView />}
+      {(view === "system" || view === "mixed") && <PageFallbackView />}
     </main>
   );
 }

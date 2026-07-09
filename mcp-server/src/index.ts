@@ -96,6 +96,8 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
   set_progress: "Set the top global progress bar (0-100%) with an optional label.",
   set_session_title: "Name the current review session (e.g. the subject name).",
   show_toast: "Show a lightweight toast notification. type: info | success | warning | error.",
+  create_pages:
+    "Append multiple immutable learning pages at once. Use this to lay out a lesson as several pages, e.g. concepts first, quiz next.",
 
   // Interaction class (frontend -> Agent)
   wait_for_response:
@@ -108,6 +110,10 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     "Read the current session's wrong-answer book. Filter by chapter and/or since-date. Returns questions the user got wrong or skipped.",
   get_history: "Read the current session's recent learning history (cards shown, quizzes done, timestamps).",
   get_qa_history: "Read the current session's custom-model Q&A history (questions asked to the direct LLM channel).",
+  get_pages:
+    "Read the current session's append-only learning page timeline, including titles, summaries, kinds, and page content.",
+  get_activity_log:
+    "Read passive frontend activity logs such as page navigation and answer peeking. These logs do not wake the Agent by default.",
 
   // Execution class
   run_code: "Execute code in a local sandbox for programming-question judging. Languages: python, javascript, java, c, cpp. Enforced: 3s timeout, 256MB memory, no network, no file writes, stdlib only.",

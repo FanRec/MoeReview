@@ -13,6 +13,8 @@
  *       qa_memory.json       自定义模型问答记忆(先建空文件)
  *       quiz_history.json    做题/卡片历史
  *       card_cache.json      已展示的知识卡片缓存(用于本地匹配)
+ *       pages.json           追加式学习分页时间线
+ *       activity_log.json    纯前端交互日志(翻页/查看答案等,默认不唤醒 Agent)
  *
  * 所有写操作用原子写:先写临时文件再 rename,避免半写状态。
  * 读取文件不存在时返回默认值(空数组或空对象),不抛错。
@@ -38,6 +40,8 @@ const SESSION_FILES: Record<string, unknown> = {
   "qa_memory.json": [],
   "quiz_history.json": [],
   "card_cache.json": [],
+  "pages.json": [],
+  "activity_log.json": [],
 };
 
 /** 全局配置默认值。 */
@@ -82,6 +86,31 @@ export interface FavoriteItem {
 export interface CardCacheItem {
   title: string;
   content: string;
+  timestamp: number;
+}
+
+/** 追加式学习分页。正文默认不可原地修改,纠错时新增修订页。 */
+export interface LearningPage {
+  id: string;
+  index: number;
+  title: string;
+  summary: string;
+  kind: "card" | "quiz" | "result" | "mixed" | "system";
+  content: unknown;
+  createdAt: string;
+  source: "agent" | "system" | "user";
+  status: "published" | "draft" | "superseded";
+  revision: number;
+  previousPageId?: string;
+  supersedesPageId?: string;
+}
+
+/** 前端本地交互日志。记录但默认不进入 Agent 消息队列。 */
+export interface ActivityLogItem {
+  id: string;
+  event: string;
+  pageId?: string;
+  payload?: unknown;
   timestamp: number;
 }
 
@@ -186,6 +215,39 @@ export async function appendCardCache(card: CardCacheItem): Promise<void> {
   const list = await readData<CardCacheItem[]>("card_cache.json");
   list.push(card);
   await writeData("card_cache.json", list);
+}
+
+/** 追加一页到 pages.json,自动分配 index 与 previousPageId。 */
+export async function appendLearningPage(
+  page: Omit<LearningPage, "index" | "previousPageId">,
+): Promise<LearningPage> {
+  const pages = await readData<LearningPage[]>("pages.json");
+  const previous = pages[pages.length - 1];
+  const next: LearningPage = {
+    ...page,
+    index: pages.length,
+    previousPageId: previous?.id,
+  };
+  pages.push(next);
+  await writeData("pages.json", pages);
+  return next;
+}
+
+/** 追加一条纯前端活动日志。 */
+export async function appendActivityLog(
+  item: Omit<ActivityLogItem, "id" | "timestamp"> & { id?: string; timestamp?: number },
+): Promise<ActivityLogItem> {
+  const list = await readData<ActivityLogItem[]>("activity_log.json");
+  const next: ActivityLogItem = {
+    id: item.id ?? `act_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    event: item.event,
+    pageId: item.pageId,
+    payload: item.payload,
+    timestamp: item.timestamp ?? Date.now(),
+  };
+  list.push(next);
+  await writeData("activity_log.json", list);
+  return next;
 }
 
 /**

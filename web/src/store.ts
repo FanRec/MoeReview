@@ -11,6 +11,7 @@ import type {
   ConnectionStatus,
   CurrentView,
   FavoriteItem,
+  LearningPage,
   Progress,
   Quiz,
   Result,
@@ -21,6 +22,54 @@ import type {
   Widget,
   WrongAnswer,
 } from "./types";
+
+function pageToState(page: LearningPage | null): Partial<ExamForgeState> {
+  if (!page) {
+    return { currentView: "empty", card: null, quiz: null, result: null };
+  }
+
+  if (page.kind === "card") {
+    const content = page.content as Partial<Card>;
+    return {
+      currentView: "card",
+      card: {
+        title: String(content.title ?? page.title),
+        content: String(content.content ?? ""),
+      },
+      quiz: null,
+      result: null,
+    };
+  }
+
+  if (page.kind === "quiz") {
+    const content = page.content as Partial<Quiz>;
+    return {
+      currentView: "quiz",
+      card: null,
+      quiz: {
+        mode: content.mode ?? "sequential",
+        questions: content.questions ?? [],
+      },
+      result: null,
+      currentQuestionIndex: 0,
+      userAnswers: {},
+    };
+  }
+
+  if (page.kind === "result") {
+    const content = page.content as Partial<Result>;
+    return {
+      currentView: "result",
+      card: null,
+      result: {
+        results: (content.results ?? []) as ResultItem[],
+        summary: content.summary as ResultSummary | undefined,
+      },
+    };
+  }
+
+  return { currentView: page.kind, card: null, quiz: null, result: null };
+}
 
 interface ExamForgeState {
   /** 连接状态 */
@@ -45,6 +94,10 @@ interface ExamForgeState {
   choicePrompt: ChoicePrompt | null;
   /** 专注模式(隐藏侧边栏,主内容区全宽) */
   focusMode: boolean;
+  /** 追加式学习分页时间线 */
+  pages: LearningPage[];
+  /** 当前正在查看的页面索引 */
+  currentPageIndex: number;
 
   /** 做题状态:sequential 模式当前题号(从 0 起) */
   currentQuestionIndex: number;
@@ -69,6 +122,12 @@ interface ExamForgeState {
   clearBoard: () => void;
   /** 设置会话列表与当前激活会话(sessions_update 时调用) */
   setSessions: (sessions: SessionMeta[], currentId: string) => void;
+  /** 跳转到指定页 */
+  goToPage: (index: number) => void;
+  /** 上一页 */
+  prevPage: () => void;
+  /** 下一页 */
+  nextPage: () => void;
 
   /** 设置 Agent 思考状态 */
   setAgentThinking: (thinking: boolean) => void;
@@ -102,6 +161,8 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
   agentThinking: false,
   choicePrompt: null,
   focusMode: false,
+  pages: [],
+  currentPageIndex: -1,
 
   currentQuestionIndex: 0,
   userAnswers: {},
@@ -116,6 +177,36 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
 
   dispatch: (msg) => {
     switch (msg.tool) {
+      case "page_created": {
+        const pages = [...get().pages, msg.page];
+        const currentPageIndex = pages.length - 1;
+        set({
+          pages,
+          currentPageIndex,
+          ...pageToState(msg.page),
+        });
+        break;
+      }
+      case "pages_created": {
+        const pages = [...get().pages, ...msg.pages];
+        const currentPageIndex = pages.length - 1;
+        set({
+          pages,
+          currentPageIndex,
+          ...pageToState(pages[currentPageIndex] ?? null),
+        });
+        break;
+      }
+      case "pages_update": {
+        const pages = msg.pages;
+        const currentPageIndex = pages.length > 0 ? pages.length - 1 : -1;
+        set({
+          pages,
+          currentPageIndex,
+          ...pageToState(pages[currentPageIndex] ?? null),
+        });
+        break;
+      }
       case "show_card":
         set({ card: { title: msg.title, content: msg.content }, currentView: "card" });
         break;
@@ -176,6 +267,8 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
             currentView: "empty",
             currentQuestionIndex: 0,
             userAnswers: {},
+            pages: [],
+            currentPageIndex: -1,
           });
         } else {
           set({
@@ -204,6 +297,18 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
 
   setSessions: (sessions, currentId) =>
     set({ sessions, currentSessionId: currentId }),
+
+  goToPage: (index) => {
+    const pages = get().pages;
+    if (pages.length === 0) return;
+    const currentPageIndex = Math.min(Math.max(index, 0), pages.length - 1);
+    set({
+      currentPageIndex,
+      ...pageToState(pages[currentPageIndex] ?? null),
+    });
+  },
+  prevPage: () => get().goToPage(get().currentPageIndex - 1),
+  nextPage: () => get().goToPage(get().currentPageIndex + 1),
 
   nextQuestion: () => set((s) => ({ currentQuestionIndex: s.currentQuestionIndex + 1 })),
   prevQuestion: () =>

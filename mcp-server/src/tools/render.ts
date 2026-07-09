@@ -12,13 +12,33 @@
 import { z } from "zod";
 import { broadcast, getConnectionDiagnostics } from "../ws/server.js";
 import { setSessionTitle } from "../state/store.js";
-import { appendHistory, persistWrongAnswersFromResult } from "../state/persistence.js";
+import {
+  appendCardCache,
+  appendHistory,
+  appendLearningPage,
+  persistWrongAnswersFromResult,
+  type LearningPage,
+} from "../state/persistence.js";
 import {
   updateCurrentSessionTitle,
   listSessions,
   getCurrentSessionId,
 } from "../state/sessions.js";
 import type { ToolHandler } from "./types.js";
+
+function makeId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function summarizeText(text: string, maxLength = 120): string {
+  const compact = text.replace(/\s+/g, " ").trim();
+  if (compact.length <= maxLength) return compact;
+  return `${compact.slice(0, maxLength - 1)}…`;
+}
+
+function createPagePayload(page: LearningPage): { tool: "page_created"; page: LearningPage } {
+  return { tool: "page_created", page };
+}
 
 /** Schema + handler factory set for render tools. */
 export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHandler }> = {
@@ -28,9 +48,21 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
       content: z.string().describe("Extended Markdown body of the card."),
     }),
     handler: async (args) => {
-      broadcast({ tool: "show_card", title: args.title, content: args.content });
+      const page = await appendLearningPage({
+        id: makeId("page_card"),
+        title: args.title,
+        summary: summarizeText(args.content),
+        kind: "card",
+        content: { title: args.title, content: args.content },
+        createdAt: new Date().toISOString(),
+        source: "agent",
+        status: "published",
+        revision: 1,
+      });
+      broadcast(createPagePayload(page));
       // 自动追加到历史记录
       await appendHistory({ type: "card", title: args.title, timestamp: Date.now() });
+      await appendCardCache({ title: args.title, content: args.content, timestamp: Date.now() });
       return { ok: true, message: "card rendered" };
     },
   },
@@ -38,8 +70,19 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   clear_board: {
     schema: z.object({}).describe("No parameters."),
     handler: async () => {
-      broadcast({ tool: "clear_board" });
-      return { ok: true, message: "board cleared" };
+      const page = await appendLearningPage({
+        id: makeId("page_system"),
+        title: "新阶段",
+        summary: "Agent 开始了一个新的学习阶段。",
+        kind: "system",
+        content: { text: "新阶段已开始。" },
+        createdAt: new Date().toISOString(),
+        source: "system",
+        status: "published",
+        revision: 1,
+      });
+      broadcast(createPagePayload(page));
+      return { ok: true, message: "stage marker appended" };
     },
   },
 
@@ -61,7 +104,19 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
         .describe("Quiz questions."),
     }),
     handler: async (args) => {
-      broadcast({ tool: "show_quiz", mode: args.mode ?? "sequential", questions: args.questions });
+      const mode = args.mode ?? "sequential";
+      const page = await appendLearningPage({
+        id: makeId("page_quiz"),
+        title: `练习 ${args.questions.length} 题`,
+        summary: `${mode === "batch" ? "批量" : "逐题"}练习,共 ${args.questions.length} 题。`,
+        kind: "quiz",
+        content: { mode, questions: args.questions },
+        createdAt: new Date().toISOString(),
+        source: "agent",
+        status: "published",
+        revision: 1,
+      });
+      broadcast(createPagePayload(page));
       // 自动追加到历史记录
       await appendHistory({
         type: "quiz",
@@ -78,10 +133,60 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
       summary: z.any().optional(),
     }),
     handler: async (args) => {
-      broadcast({ tool: "show_result", results: args.results, summary: args.summary });
+      const accuracy =
+        typeof args.summary === "object" && args.summary !== null && "accuracy" in args.summary
+          ? Number((args.summary as Record<string, unknown>).accuracy)
+          : null;
+      const page = await appendLearningPage({
+        id: makeId("page_result"),
+        title: "练习结果",
+        summary: Number.isFinite(accuracy) ? `正确率 ${Math.round((accuracy ?? 0) * 100)}%` : "练习结果与解析。",
+        kind: "result",
+        content: { results: args.results, summary: args.summary },
+        createdAt: new Date().toISOString(),
+        source: "agent",
+        status: "published",
+        revision: 1,
+      });
+      broadcast(createPagePayload(page));
       // 自动持久化错题:把 correct=false 的题存入错题本
       await persistWrongAnswersFromResult(args.results, args.summary);
       return { ok: true };
+    },
+  },
+
+  create_pages: {
+    schema: z.object({
+      pages: z
+        .array(
+          z.object({
+            title: z.string(),
+            summary: z.string().optional(),
+            kind: z.enum(["card", "quiz", "result", "mixed", "system"]).optional(),
+            content: z.any(),
+          }),
+        )
+        .min(1)
+        .describe("一次追加多个学习分页。"),
+    }),
+    handler: async (args) => {
+      const created: LearningPage[] = [];
+      for (const raw of args.pages as Array<Record<string, unknown>>) {
+        const page = await appendLearningPage({
+          id: makeId("page"),
+          title: String(raw.title ?? "Untitled"),
+          summary: String(raw.summary ?? summarizeText(JSON.stringify(raw.content ?? ""))),
+          kind: (raw.kind as LearningPage["kind"] | undefined) ?? "mixed",
+          content: raw.content,
+          createdAt: new Date().toISOString(),
+          source: "agent",
+          status: "published",
+          revision: 1,
+        });
+        created.push(page);
+      }
+      broadcast({ tool: "pages_created", pages: created });
+      return { ok: true, count: created.length, pages: created };
     },
   },
 
