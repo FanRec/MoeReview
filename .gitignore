@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-ssr/
+
+# Logs and local runtime artifacts
+logs/
+*.log
+stdout.txt
+stderr.txt
+in.txt
+
+# Local uploads / scratch files
+.uploads/
+
+# Local env files
+*.local
+.env
+.env.*
+
+# Editor / OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
