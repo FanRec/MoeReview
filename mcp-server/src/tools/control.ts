@@ -8,7 +8,7 @@ import {
 } from "../state/sessions.js";
 import { getAgentContext } from "../state/agentContext.js";
 import { appendLearningPage } from "../state/persistence.js";
-import { drainPendingMessages, hasPendingWaiter, queueLength, waitForResponse } from "../state/store.js";
+import { drainPendingMessages, hasPendingWaiter, queueLength, waitForResponseResult } from "../state/store.js";
 import { getConversationBinding } from "../state/bindings.js";
 import { buildSessionSnapshot } from "./data.js";
 import {
@@ -222,12 +222,15 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
       reason: z.string().optional(),
       timeoutSeconds: z.number().int().positive().max(1800).optional(),
       maxMessages: z.number().int().positive().max(50).optional(),
+      continueOnTimeout: z.boolean().optional(),
     }),
     handler: async (args) => {
       const startedAt = Date.now();
-      const timeout = (args.timeoutSeconds as number | undefined) ?? 600;
+      const requestedTimeout = (args.timeoutSeconds as number | undefined) ?? 280;
       const maxMessages = (args.maxMessages as number | undefined) ?? 20;
-      const messages = await waitForResponse(timeout);
+      const result = await waitForResponseResult(requestedTimeout);
+      const messages = result.messages;
+      const shouldContinueWaiting = messages.length === 0 && result.timedOut && args.continueOnTimeout !== false;
       return {
         ok: true,
         reason: messages.length > 0 ? "message" : "timeout",
@@ -235,6 +238,13 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
         messages: messages.slice(0, maxMessages),
         count: messages.length,
         waitedSeconds: Math.round((Date.now() - startedAt) / 1000),
+        requestedTimeoutSeconds: requestedTimeout,
+        timeoutSeconds: result.timeoutSeconds,
+        timedOut: result.timedOut,
+        shouldContinueWaiting,
+        instruction: shouldContinueWaiting
+          ? "Call enter_standby again immediately if the Agent still needs live frontend input. Keep each call at or below 280 seconds."
+          : "Handle the returned messages or continue the task.",
       };
     },
   },

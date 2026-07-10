@@ -15,8 +15,14 @@ export interface UserEvent extends QueuedUserEvent {
 }
 
 interface PendingWaiter {
-  resolve: (messages: UserEvent[]) => void;
+  resolve: (messages: UserEvent[], timedOut: boolean) => void;
   timer: NodeJS.Timeout;
+}
+
+export interface WaitForResponseResult {
+  messages: UserEvent[];
+  timedOut: boolean;
+  timeoutSeconds: number;
 }
 
 const queues = new Map<string, UserEvent[]>();
@@ -31,34 +37,35 @@ function getQueue(sessionId: string): UserEvent[] {
   return next;
 }
 
-export async function waitForResponse(timeoutSeconds = 300, sessionId = getActiveSessionId()): Promise<UserEvent[]> {
+export async function waitForResponseResult(timeoutSeconds = 300, sessionId = getActiveSessionId()): Promise<WaitForResponseResult> {
   return withSessionContext(sessionId, async () => {
+    const safeTimeout = Math.max(1, Math.min(Math.floor(timeoutSeconds), 280));
     const persisted = await drainQueuedEvents();
-    if (persisted.length > 0) return persisted as UserEvent[];
+    if (persisted.length > 0) return { messages: persisted as UserEvent[], timedOut: false, timeoutSeconds: safeTimeout };
 
     const queue = getQueue(sessionId);
     if (queue.length > 0) {
-      return queue.splice(0, queue.length);
+      return { messages: queue.splice(0, queue.length), timedOut: false, timeoutSeconds: safeTimeout };
     }
 
-    return new Promise<UserEvent[]>((resolve) => {
+    return new Promise<WaitForResponseResult>((resolve) => {
       let poller: NodeJS.Timeout | null = null;
       let done = false;
 
-      const finish = (messages: UserEvent[]) => {
+      const finish = (messages: UserEvent[], timedOut: boolean) => {
         if (done) return;
         done = true;
         if (poller) clearInterval(poller);
         waiters.delete(sessionId);
-        resolve(messages);
+        resolve({ messages, timedOut, timeoutSeconds: safeTimeout });
       };
 
       const timer = setTimeout(() => {
         const memoryBatch = queue.splice(0, queue.length);
         void drainQueuedEvents()
-          .then((persistedBatch) => finish([...memoryBatch, ...(persistedBatch as UserEvent[])]))
-          .catch(() => finish(memoryBatch));
-      }, Math.max(1, timeoutSeconds) * 1000);
+          .then((persistedBatch) => finish([...memoryBatch, ...(persistedBatch as UserEvent[])], true))
+          .catch(() => finish(memoryBatch, true));
+      }, safeTimeout * 1000);
 
       poller = setInterval(() => {
         void drainQueuedEvents()
@@ -66,7 +73,7 @@ export async function waitForResponse(timeoutSeconds = 300, sessionId = getActiv
             if (persistedBatch.length === 0) return;
             clearTimeout(timer);
             const memoryBatch = queue.splice(0, queue.length);
-            finish([...memoryBatch, ...(persistedBatch as UserEvent[])]);
+            finish([...memoryBatch, ...(persistedBatch as UserEvent[])], false);
           })
           .catch(() => {
             // Let timeout be the fallback.
@@ -76,6 +83,10 @@ export async function waitForResponse(timeoutSeconds = 300, sessionId = getActiv
       waiters.set(sessionId, { resolve: finish, timer });
     });
   });
+}
+
+export async function waitForResponse(timeoutSeconds = 300, sessionId = getActiveSessionId()): Promise<UserEvent[]> {
+  return (await waitForResponseResult(timeoutSeconds, sessionId)).messages;
 }
 
 export async function drainPendingMessages(sessionId = getActiveSessionId()): Promise<UserEvent[]> {
@@ -96,7 +107,7 @@ export async function pushEvent(event: UserEvent, sessionId = getActiveSessionId
       queue.push({ ...event, sessionId });
       waiters.delete(sessionId);
       clearTimeout(waiter.timer);
-      waiter.resolve(queue.splice(0, queue.length));
+      waiter.resolve(queue.splice(0, queue.length), false);
       return;
     }
 
@@ -118,7 +129,7 @@ export function clearSessionRuntimeState(sessionId: string): void {
   const waiter = waiters.get(sessionId);
   if (waiter) {
     clearTimeout(waiter.timer);
-    waiter.resolve([]);
+    waiter.resolve([], false);
     waiters.delete(sessionId);
   }
   queues.delete(sessionId);

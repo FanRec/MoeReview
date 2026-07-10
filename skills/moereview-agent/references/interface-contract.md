@@ -132,17 +132,30 @@ Use at the start of every turn when available. Treat returned messages as user i
 
 ### `enter_standby`
 
-Enter a bounded waiting state so the Web UI can wake the Agent with user input.
+Enter a bounded waiting state so the Web UI can wake the Agent with user input during the current Agent turn.
 
 Use when the Agent expects the learner to answer, choose, continue, or clarify from the Web UI.
+
+Single waits are clamped to 280 seconds to stay below Codex tool-call timeout. For longer live waits, call `enter_standby` again when it returns `shouldContinueWaiting: true`.
 
 Arguments:
 
 ```json
 {
   "reason": "waiting for the learner to submit answers",
-  "timeoutSeconds": 600,
-  "maxMessages": 20
+  "timeoutSeconds": 280,
+  "maxMessages": 20,
+  "continueOnTimeout": true
+}
+```
+
+Timeout response pattern:
+
+```json
+{
+  "reason": "timeout",
+  "shouldContinueWaiting": true,
+  "instruction": "Call enter_standby again immediately if the Agent still needs live frontend input."
 }
 ```
 

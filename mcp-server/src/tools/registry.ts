@@ -15,8 +15,8 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
   show_toast: "Show a lightweight toast notification.",
   set_guidance_panel: "Update the session side guidance panel for transient status, brief suggestions, or next steps without appending a learning page.",
   create_pages: "Append multiple durable learning pages only when each page has a clear long-term review purpose.",
-  wait_for_response: "Wait for user events from the bound session only.",
-  ask_choice: "Ask the user to choose an option in the bound session.",
+  wait_for_response: "Wait for user events from the bound session only. Single calls are clamped to 280 seconds; if timed out and live input is still needed, call again.",
+  ask_choice: "Ask the user to choose an option in the bound session. Single waits are clamped to 280 seconds; repeat if the user still needs time.",
   get_wrong_answers: "Read wrong answers from the bound session.",
   get_history: "Read recent learning history from the bound session.",
   get_qa_history: "Read direct-QA history from the bound session.",
@@ -34,7 +34,7 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
   handoff_session: "Switch this Agent connection to another session and notify web clients.",
   append_system_event: "Append an Agent lifecycle event into the bound session timeline.",
   get_pending_messages: "Drain web messages queued while the Agent was not actively waiting.",
-  enter_standby: "Enter a bounded waiting state so the web UI can wake the Agent with user input.",
+  enter_standby: "Enter a bounded live waiting state so the web UI can wake this Agent turn. Single waits are clamped to 280 seconds; if shouldContinueWaiting is true, call enter_standby again.",
 };
 
 export const allTools = {

@@ -16,13 +16,28 @@ Handle all relevant messages for the bound session before creating new pages or 
 
 Use `enter_standby` when the user should continue from the Web UI during this same Agent turn.
 
-Recommended timeouts:
+Codex may time out a single MCP tool call around 300 seconds. MoeReview clamps each blocking wait to 280 seconds. For longer live waits, loop in bounded segments instead of asking one tool call to wait too long.
 
-- quick choice or confirmation: 120-300 seconds;
-- normal quiz or answer entry: 600-900 seconds;
-- longer self-study wait: up to 1800 seconds only when useful.
+Recommended single-call timeouts:
 
-Avoid unbounded wait loops. If standby times out with no messages, either finish the turn or provide a clear next step.
+- quick choice or confirmation: 120-180 seconds;
+- normal quiz or answer entry: 240-280 seconds;
+- longer live practice wait: repeat `enter_standby` at 280 seconds per call.
+
+When `enter_standby` returns:
+
+```json
+{ "reason": "timeout", "shouldContinueWaiting": true }
+```
+
+and the task still needs live frontend input, immediately call `enter_standby` again. Stop the loop only when:
+
+- frontend messages arrive;
+- the user changes the task in Agent chat;
+- the task no longer needs live input;
+- you have reached a reasonable total wait for the activity.
+
+Avoid infinite loops with no purpose. For active quiz/practice sessions, repeated standby is appropriate. For passive reading, prefer writing guidance and ending the turn.
 
 ## Quiz Loop
 
@@ -30,7 +45,8 @@ For quizzes:
 
 ```text
 show_quiz
-enter_standby or wait_for_response
+enter_standby(timeoutSeconds <= 280, continueOnTimeout: true)
+repeat enter_standby while shouldContinueWaiting is true and the quiz still needs answers
 evaluate answers
 show_result
 optionally set_guidance_panel with next steps

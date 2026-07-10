@@ -14,7 +14,7 @@ Use MoeReview as a learning workspace interface, not as a teaching-method prompt
 3. After `claim_session`, call `get_session_snapshot` before continuing so the Agent can recover context from pages, wrong answers, favorites, QA history, and activity.
 4. Treat Web, Agent conversation, MCP connection, and Hub state as separate. The Web page a user is viewing is not automatically the Agent conversation's bound session.
 5. Do not claim that the Web UI can wake an ended or idle Agent turn. Only `waiting` state created by `wait_for_response`, `ask_choice`, or `enter_standby` can be woken immediately.
-6. Use `enter_standby` when the user should be able to continue from the Web UI during this Agent turn.
+6. Use `enter_standby` when the user should be able to continue from the Web UI during this Agent turn. Each wait is capped at 280 seconds; if it returns `shouldContinueWaiting: true` and live input is still needed, call `enter_standby` again immediately.
 7. Use pages only for durable learning artifacts worth revisiting. Use `set_guidance_panel` for transient status, short suggestions, and next steps.
 8. Complete quiz loops once started: render quiz, wait/standby for answers, evaluate, then show result.
 9. Do not write low-value chatter into pages. Keep acknowledgements, "I am working on it", and brief navigation hints out of the learning timeline.
@@ -33,8 +33,9 @@ Use this as an interface pattern, not as a teaching strategy:
 6. perform the requested teaching/review/answering work using the user's preferred method
 7. write durable artifacts to pages only when justified
 8. write transient guidance to the side panel
-9. if expecting Web UI input, enter_standby with a bounded timeout
-10. after receiving input, handle it and either continue, show result, or stand by again
+9. if expecting Web UI input, enter_standby with `timeoutSeconds <= 280` and `continueOnTimeout: true`
+10. if standby returns `shouldContinueWaiting: true`, call enter_standby again unless the task no longer needs live input
+11. after receiving input, handle it and either continue, show result, or stand by again
 ```
 
 ## What to Read Next
