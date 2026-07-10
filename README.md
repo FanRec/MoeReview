@@ -259,6 +259,48 @@ Use $moereview-agent
 skills/moereview-agent/SKILL.md
 ```
 
+### 结果页与修正工具
+
+`show_result` 是 MoeReview 的专用结果页工具，不是普通文本页。Agent 必须传结构化逐题结果，Hub 会根据逐题字段自动计算正确率。
+
+每题至少需要提供以下任一种判分信息：
+
+- `correct: true | false`
+- `verdict: "correct" | "partial" | "wrong" | "skipped"`
+- `score` + `maxScore`
+
+自然语言批改不要放进 `results` 数组；应放到 `summary.feedback` 或 `summary.grading_notes`。否则结果页无法可靠统计，也容易误导用户。
+
+示例：
+
+```json
+{
+  "results": [
+    {
+      "id": "q1",
+      "verdict": "partial",
+      "score": 0.5,
+      "maxScore": 1,
+      "user_answer": "用户答案",
+      "correct_answer": "参考答案",
+      "explanation": "方向正确，但关键步骤不完整。"
+    }
+  ],
+  "summary": {
+    "time_spent": 120,
+    "feedback": "整体反馈",
+    "grading_notes": "可选的自然语言批改说明"
+  }
+}
+```
+
+如果已经发布的结果页或学习页有实质错误：
+
+- 用 `correct_result` 修正结果页。必须提供具体 `reason`，旧页会标记为 `superseded`，新页作为修订版追加。
+- 用 `supersede_page` 作废严重错误、重复或误导性的页面。必须提供具体 `reason`。
+
+这两个工具用于少数纠错场景，不用于普通措辞润色或无理由改写历史。
+
 ## 核心交互模型
 
 ### Pages：长期学习记录

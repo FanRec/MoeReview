@@ -6,6 +6,24 @@ export interface AgentRegistration {
   boundSessionId?: string;
 }
 
+export class HubHttpError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly path: string,
+  ) {
+    super(message);
+    this.name = "HubHttpError";
+  }
+}
+
+export class HubConnectionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "HubConnectionError";
+  }
+}
+
 async function requestJson<T>(
   path: string,
   init: RequestInit,
@@ -21,12 +39,13 @@ async function requestJson<T>(
     });
     const data = (await response.json().catch(() => ({}))) as T & { error?: string };
     if (!response.ok) {
-      throw new Error(data.error ?? `${response.status} ${response.statusText}`);
+      throw new HubHttpError(data.error ?? `${response.status} ${response.statusText}`, response.status, path);
     }
     return data as T;
   } catch (error) {
+    if (error instanceof HubHttpError) throw error;
     const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`${errorMessage}: ${detail}`);
+    throw new HubConnectionError(`${errorMessage}: ${detail}`);
   }
 }
 

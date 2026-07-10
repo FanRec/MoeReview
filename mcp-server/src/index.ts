@@ -10,10 +10,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { allTools, TOOL_DESCRIPTIONS } from "./tools/registry.js";
-import { callHubTool, heartbeatAgent, registerAgent } from "./hub/client.js";
+import { HubHttpError, callHubTool, heartbeatAgent, registerAgent } from "./hub/client.js";
 
 function isAgentNotFound(error: unknown): boolean {
-  return error instanceof Error && error.message.includes("agent not found");
+  return (
+    (error instanceof HubHttpError && error.status === 404 && error.message.includes("agent not found")) ||
+    (error instanceof Error && error.message.includes("agent not found"))
+  );
 }
 
 async function main(): Promise<void> {
@@ -59,6 +62,7 @@ async function main(): Promise<void> {
       return await callHubTool(currentAgentId, name, args);
     } catch (error) {
       if (!isAgentNotFound(error)) throw error;
+      agentId = null;
       console.error("[moereview] Hub forgot this Agent connection; re-registering and retrying tool call.");
       const nextAgentId = await connectAgent();
       if (!nextAgentId) {
@@ -67,7 +71,18 @@ async function main(): Promise<void> {
           error: "MoeReview Hub is not running. Start it with `npm run hub` in mcp-server.",
         };
       }
-      return callHubTool(nextAgentId, name, args);
+      try {
+        return await callHubTool(nextAgentId, name, args);
+      } catch (retryError) {
+        if (isAgentNotFound(retryError)) {
+          agentId = null;
+          return {
+            ok: false,
+            error: "MoeReview Agent connection was lost during reconnect. The adapter will re-register on the next tool call; retry the MoeReview tool once.",
+          };
+        }
+        throw retryError;
+      }
     }
   }
 
@@ -95,6 +110,7 @@ async function main(): Promise<void> {
           if (isAgentNotFound(error)) {
             agentId = null;
             console.error("[moereview] Hub heartbeat lost Agent registration; will re-register.");
+            void connectAgent();
             return;
           }
           console.error(`[moereview] Hub heartbeat failed: ${error instanceof Error ? error.message : String(error)}`);

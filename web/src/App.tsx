@@ -34,7 +34,7 @@ function App() {
     <div className={`app${focusMode ? " focus-mode" : ""}${qaOpen ? " qa-open" : ""}`} style={{ "--context-width": `${qaWidth}px` } as CSSProperties}>
       <Sidebar sendEvent={sendEvent} />
       <div className="app-main">
-        <TopBar />
+        <TopBar sendEvent={sendEvent} />
         <ProgressBar />
         <MainContent sendEvent={sendEvent} />
         <InputBar sendEvent={sendEvent} />

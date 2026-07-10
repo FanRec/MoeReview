@@ -1,20 +1,22 @@
-/**
- * 结果视图:展示 show_result 推送的结果。
- * - 顶部汇总卡片:正确率、用时、Agent 反馈
- * - 逐题列表:题号、对(✓)/错(✗)、用户答案、正确答案、解析、编程题运行结果
- */
 import type { CSSProperties } from "react";
 import { useExamForgeStore } from "../store";
 import type { ResultItem, ResultSummary } from "../types";
 import { formatAnswer } from "../utils/judge";
 
-/** 把秒数格式化为"X分Y秒" */
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return "0 秒";
   if (seconds < 60) return `${seconds} 秒`;
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return s === 0 ? `${m} 分` : `${m} 分 ${s} 秒`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest === 0 ? `${minutes} 分` : `${minutes} 分 ${rest} 秒`;
+}
+
+function getResultMark(result: ResultItem): { className: string; text: string } {
+  if (result.verdict === "partial") return { className: "partial", text: "△ 部分正确" };
+  if (result.verdict === "skipped") return { className: "fail", text: "跳过" };
+  if (result.correct === true) return { className: "ok", text: "✓ 正确" };
+  if (result.correct === false || result.verdict === "wrong") return { className: "fail", text: "✗ 错误" };
+  return { className: "unknown", text: "未判定" };
 }
 
 export function ResultView() {
@@ -25,8 +27,6 @@ export function ResultView() {
 
   const summary: ResultSummary = result.summary ?? { accuracy: 0, time_spent: 0 };
   const results: ResultItem[] = result.results ?? [];
-
-  // 用 quiz 中的题干 + 正确答案补充展示
   const qMap = new Map((quiz?.questions ?? []).map((q) => [q.id, q]));
   const accuracyPct = Math.round((summary.accuracy ?? 0) * 100);
 
@@ -48,6 +48,12 @@ export function ResultView() {
               <span className="result-meta-value">{summary.feedback}</span>
             </div>
           )}
+          {summary.grading_notes && (
+            <div className="result-meta-item result-feedback">
+              <span className="result-meta-label">批改说明</span>
+              <span className="result-meta-value">{summary.grading_notes}</span>
+            </div>
+          )}
         </div>
       </section>
 
@@ -56,17 +62,16 @@ export function ResultView() {
         {results.length === 0 && <p className="result-empty">暂无逐题结果</p>}
         {results.map((r, i) => {
           const q = qMap.get(r.id);
+          const mark = getResultMark(r);
           return (
             <div
-              className={`result-item ${r.correct ? "ok" : "fail"}`}
+              className={`result-item ${mark.className}`}
               key={r.id}
               style={{ "--i": i } as CSSProperties}
             >
               <div className="result-item-head">
                 <span className="result-no">第 {i + 1} 题</span>
-                <span className={`result-mark ${r.correct ? "ok" : "fail"}`}>
-                  {r.correct ? "✓ 正确" : "✗ 错误"}
-                </span>
+                <span className={`result-mark ${mark.className}`}>{mark.text}</span>
               </div>
               {q && <p className="result-q-text">{q.question}</p>}
               {r.user_answer !== undefined && r.user_answer !== "" && (
@@ -75,12 +80,22 @@ export function ResultView() {
                   <code className="result-row-value">{String(r.user_answer)}</code>
                 </div>
               )}
-              {q && q.answer !== undefined && q.answer !== null && (
+              {(r.correct_answer !== undefined || (q && q.answer !== undefined && q.answer !== null)) && (
                 <div className="result-row">
                   <span className="result-row-label">正确答案</span>
                   <code className="result-row-value">
-                    {formatAnswer(q.type, q.answer, q.options)}
+                    {r.correct_answer !== undefined
+                      ? String(r.correct_answer)
+                      : q
+                        ? formatAnswer(q.type, q.answer, q.options)
+                        : ""}
                   </code>
+                </div>
+              )}
+              {typeof r.score === "number" && typeof r.maxScore === "number" && (
+                <div className="result-row">
+                  <span className="result-row-label">得分</span>
+                  <code className="result-row-value">{`${r.score} / ${r.maxScore}`}</code>
                 </div>
               )}
               {r.explanation && (

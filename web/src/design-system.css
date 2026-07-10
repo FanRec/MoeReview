@@ -369,6 +369,10 @@ button {
 
 .topbar-title-group { min-width: 0; display: flex; align-items: center; gap: 10px; }
 .session-title { max-width: min(44vw, 520px); margin: 0; overflow: hidden; color: var(--ink); font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0; }
+.topbar-home-btn { width: 30px; height: 30px; color: var(--ink-3); background: transparent; border: 0; border-radius: 6px; }
+.topbar-home-btn:hover { color: var(--ink); background: var(--surface-2); }
+.session-switcher { min-width: 0; max-width: min(44vw, 520px); }
+.session-title-select { max-width: min(44vw, 520px); color: var(--ink); font-size: 14px; font-weight: 650; background: transparent; border: 0; }
 .status { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 11px; white-space: nowrap; }
 .status .dot { width: 5px; height: 5px; display: block; background: currentColor; border-radius: 50%; }
 .status.connected { color: var(--green); }
@@ -784,7 +788,9 @@ button {
 .result-item { margin: 0; padding: 23px 0; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; }
 .result-item:hover { transform: none; box-shadow: none; }
 .result-item.ok,
-.result-item.fail { border-left: 0; }
+.result-item.fail,
+.result-item.partial,
+.result-item.unknown { border-left: 0; }
 .result-mark { border-radius: 5px; }
 .result-row-value,
 .result-explain { background: var(--surface); border-radius: 5px; }

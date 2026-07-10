@@ -13,8 +13,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useExamForgeStore } from "../store";
 import { useTheme } from "../hooks/useTheme";
-import { Focus, Maximize2, Moon, Pause, Play, RotateCcw, Sun } from "lucide-react";
+import { Focus, Home, Maximize2, Moon, Pause, Play, RotateCcw, Sun } from "lucide-react";
 import { useWorkspaceStore } from "../workspaceStore";
+import type { ClientEvent } from "../types";
 
 /** 把秒数格式化为 mm:ss */
 function formatTime(seconds: number): string {
@@ -130,18 +131,32 @@ function StudyTimer() {
   );
 }
 
-export function TopBar() {
+interface TopBarProps {
+  sendEvent: (event: ClientEvent) => void;
+}
+
+export function TopBar({ sendEvent }: TopBarProps) {
   const connectionStatus = useExamForgeStore((s) => s.connectionStatus);
   const agentThinking = useExamForgeStore((s) => s.agentThinking);
   const sessionTitle = useExamForgeStore((s) => s.sessionTitle);
   const currentSessionId = useExamForgeStore((s) => s.currentSessionId);
+  const sessions = useExamForgeStore((s) => s.sessions);
   const currentSession = useExamForgeStore((s) =>
     s.sessions.find((session) => session.id === s.currentSessionId),
   );
   const focusMode = useExamForgeStore((s) => s.focusMode);
   const toggleFocusMode = useExamForgeStore((s) => s.toggleFocusMode);
+  const returnToWelcome = useExamForgeStore((s) => s.returnToWelcome);
   const closeQa = useWorkspaceStore((s) => s.closeQa);
   const { resolvedTheme, toggleTheme } = useTheme();
+
+  function handleSessionSelect(sessionId: string): void {
+    if (!sessionId) {
+      returnToWelcome();
+      return;
+    }
+    sendEvent({ event: "open_session", sessionId });
+  }
 
   // 连接状态优先于 agentThinking:connecting/disconnected 时显示连接状态
   const agentStatus = currentSession?.agentConnection?.status ?? "offline";
@@ -163,7 +178,31 @@ export function TopBar() {
   return (
     <header className="topbar">
       <div className="topbar-title-group">
-        <h1 className="session-title">{sessionTitle}</h1>
+        <button
+          type="button"
+          className="topbar-home-btn"
+          onClick={returnToWelcome}
+          title="返回欢迎页"
+          aria-label="返回欢迎页"
+        >
+          <Home size={15} />
+        </button>
+        <label className="session-switcher" title={sessionTitle || "MoeReview"}>
+          <span className="sr-only">切换会话</span>
+          <select
+            className="session-title-select"
+            value={currentSessionId}
+            onChange={(event) => handleSessionSelect(event.target.value)}
+            aria-label="切换会话"
+          >
+            <option value="">MoeReview</option>
+            {sessions.map((session) => (
+              <option key={session.id} value={session.id}>
+                {session.title?.trim() || "未命名会话"}
+              </option>
+            ))}
+          </select>
+        </label>
         <span className={status.className}>
           <i className="dot" aria-hidden="true" />
           {status.text}

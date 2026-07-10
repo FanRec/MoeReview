@@ -304,6 +304,21 @@ async function setAgentStatus(agent: AgentClient, status: AgentConnectionStatus)
   await broadcastAgentStatus(agent.boundSessionId);
 }
 
+async function touchAgentHeartbeat(agent: AgentClient): Promise<void> {
+  agent.lastSeenAt = Date.now();
+  if (!agent.boundSessionId) return;
+  const meta = await readMeta(agent.boundSessionId);
+  await updateAgentConnection(agent.boundSessionId, {
+    status: meta?.agentConnection?.status ?? "idle",
+    agentId: agent.agentId,
+    conversationKey: agent.conversationKey,
+    clientName: agent.clientName,
+    connectedAt: agent.connectedAt,
+    lastSeenAt: agent.lastSeenAt,
+  });
+  await broadcastAgentStatus(agent.boundSessionId);
+}
+
 async function attachAgentToConversation(agent: AgentClient, conversationKey: string): Promise<void> {
   const binding = await getConversationBinding(conversationKey);
   if (!binding || binding.status === "deleted") throw new Error("conversation binding not found");
@@ -688,7 +703,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, pa
       json(res, 404, { error: "agent not found" });
       return true;
     }
-    await setAgentStatus(agent, "idle");
+    await touchAgentHeartbeat(agent);
     json(res, 200, { ok: true, boundSessionId: agent.boundSessionId ?? "", conversationKey: agent.conversationKey });
     return true;
   }

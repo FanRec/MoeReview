@@ -231,6 +231,7 @@ interface ExamForgeState {
   clearBoard: () => void;
   /** 设置会话列表与当前激活会话(sessions_update 时调用) */
   setSessions: (sessions: SessionMeta[], currentId: string) => void;
+  returnToWelcome: () => void;
   /** 跳转到指定页 */
   goToPage: (index: number) => void;
   /** 上一页 */
@@ -300,6 +301,24 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
           pages,
           currentPageIndex,
           ...pageToState(page, draft),
+        });
+        break;
+      }
+      case "page_revised": {
+        if (msg.sessionId && msg.sessionId !== get().currentSessionId) break;
+        const state = get();
+        const pages = [
+          ...state.pages.map((page) =>
+            page.id === msg.supersedesPageId ? { ...page, status: "superseded" as const } : page,
+          ),
+          msg.page,
+        ];
+        const currentPageIndex = pages.length - 1;
+        rememberReadingPage(state.currentSessionId, msg.page.id);
+        set({
+          pages,
+          currentPageIndex,
+          ...pageToState(msg.page),
         });
         break;
       }
@@ -474,6 +493,25 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
 
   setSessions: (sessions, currentId) =>
     set({ sessions, currentSessionId: currentId }),
+
+  returnToWelcome: () =>
+    set({
+      currentSessionId: "",
+      sessionTitle: "MoeReview",
+      wrongAnswers: [],
+      dashboardWidgets: [],
+      guidance: null,
+      quiz: null,
+      card: null,
+      result: null,
+      progress: null,
+      currentView: "empty",
+      currentQuestionIndex: 0,
+      userAnswers: {},
+      pages: [],
+      currentPageIndex: -1,
+      favorites: [],
+    }),
 
   goToPage: (index) => {
     const state = get();

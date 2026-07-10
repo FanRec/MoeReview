@@ -17,6 +17,8 @@ import {
   appendHistory,
   appendLearningPage,
   persistWrongAnswersFromResult,
+  reviseLearningPage,
+  supersedeLearningPage,
   writeData,
   type LearningPage,
 } from "../state/persistence.js";
@@ -39,6 +41,104 @@ function summarizeText(text: string, maxLength = 120): string {
 
 function createPagePayload(page: LearningPage): { tool: "page_created"; page: LearningPage } {
   return { tool: "page_created", page };
+}
+
+const resultVerdictSchema = z.enum(["correct", "partial", "wrong", "skipped"]);
+
+const resultItemSchema = z
+  .object({
+    id: z.string().min(1),
+    correct: z.boolean().optional(),
+    verdict: resultVerdictSchema.optional(),
+    score: z.number().min(0).optional(),
+    maxScore: z.number().positive().optional(),
+    question: z.string().optional(),
+    user_answer: z.unknown().optional(),
+    userAnswer: z.unknown().optional(),
+    correct_answer: z.unknown().optional(),
+    correctAnswer: z.unknown().optional(),
+    explanation: z.string().optional(),
+    code_output: z.string().optional(),
+    chapter: z.string().optional(),
+  })
+  .passthrough()
+  .superRefine((item, ctx) => {
+    const hasVerdict = item.correct !== undefined || item.verdict !== undefined;
+    const hasScore = item.score !== undefined && item.maxScore !== undefined;
+    if (!hasVerdict && !hasScore) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Each result item must include correct, verdict, or score/maxScore.",
+      });
+    }
+    if (item.score !== undefined && item.maxScore !== undefined && item.score > item.maxScore) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "score cannot be greater than maxScore.",
+      });
+    }
+  });
+
+const resultSummarySchema = z
+  .object({
+    accuracy: z.number().min(0).max(1).optional(),
+    time_spent: z.number().min(0).optional(),
+    feedback: z.string().optional(),
+    grading_notes: z.string().optional(),
+  })
+  .passthrough();
+
+type ResultVerdict = z.infer<typeof resultVerdictSchema>;
+type ResultInputItem = z.infer<typeof resultItemSchema>;
+type ResultInputSummary = z.infer<typeof resultSummarySchema>;
+
+interface NormalizedResultItem extends ResultInputItem {
+  correct: boolean;
+  verdict: ResultVerdict;
+  score: number;
+  maxScore: number;
+}
+
+function normalizeResultItem(item: ResultInputItem): NormalizedResultItem {
+  const maxScore = item.maxScore ?? 1;
+  let score = item.score;
+  let verdict = item.verdict;
+
+  if (!verdict && item.correct !== undefined) verdict = item.correct ? "correct" : "wrong";
+  if (!verdict && score !== undefined) verdict = score >= maxScore ? "correct" : score > 0 ? "partial" : "wrong";
+  if (!verdict) throw new Error(`result item ${item.id} is missing verdict`);
+
+  if (score === undefined) {
+    score = verdict === "correct" ? maxScore : verdict === "partial" ? maxScore / 2 : 0;
+  }
+
+  return {
+    ...item,
+    user_answer: item.user_answer ?? item.userAnswer,
+    correct_answer: item.correct_answer ?? item.correctAnswer,
+    verdict,
+    score,
+    maxScore,
+    correct: verdict === "correct",
+  };
+}
+
+function normalizeResultPayload(
+  results: ResultInputItem[],
+  summary?: ResultInputSummary,
+): { results: NormalizedResultItem[]; summary: Record<string, unknown> } {
+  const normalized = results.map(normalizeResultItem);
+  const total = normalized.reduce((sum, item) => sum + item.maxScore, 0);
+  const earned = normalized.reduce((sum, item) => sum + item.score, 0);
+  const accuracy = total > 0 ? earned / total : 0;
+  return {
+    results: normalized,
+    summary: {
+      ...(summary ?? {}),
+      accuracy,
+      time_spent: summary?.time_spent ?? 0,
+    },
+  };
 }
 
 /** Schema + handler factory set for render tools. */
@@ -130,29 +230,85 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
 
   show_result: {
     schema: z.object({
-      results: z.array(z.any()),
-      summary: z.any().optional(),
+      results: z.array(resultItemSchema).min(1),
+      summary: resultSummarySchema.optional(),
     }),
     handler: async (args) => {
-      const accuracy =
-        typeof args.summary === "object" && args.summary !== null && "accuracy" in args.summary
-          ? Number((args.summary as Record<string, unknown>).accuracy)
-          : null;
+      const payload = normalizeResultPayload(args.results, args.summary);
+      const accuracy = Number(payload.summary.accuracy);
       const page = await appendLearningPage({
         id: makeId("page_result"),
         title: "练习结果",
         summary: Number.isFinite(accuracy) ? `正确率 ${Math.round((accuracy ?? 0) * 100)}%` : "练习结果与解析。",
         kind: "result",
-        content: { results: args.results, summary: args.summary },
+        content: payload,
         createdAt: new Date().toISOString(),
         source: "agent",
         status: "published",
         revision: 1,
       });
       broadcast(createPagePayload(page));
-      // 自动持久化错题:把 correct=false 的题存入错题本
-      await persistWrongAnswersFromResult(args.results, args.summary);
-      return { ok: true };
+      await persistWrongAnswersFromResult(payload.results, payload.summary);
+      return { ok: true, pageId: page.id, summary: payload.summary };
+    },
+  },
+
+  correct_result: {
+    schema: z.object({
+      pageId: z.string().min(1),
+      reason: z.string().min(12).describe("Required audit reason for changing a published result page."),
+      results: z.array(resultItemSchema).min(1),
+      summary: resultSummarySchema.optional(),
+    }),
+    handler: async (args) => {
+      const payload = normalizeResultPayload(args.results, args.summary);
+      const accuracy = Number(payload.summary.accuracy);
+      const page = await reviseLearningPage(args.pageId, {
+        id: makeId("page_result"),
+        title: "练习结果修正",
+        summary: Number.isFinite(accuracy) ? `修正正确率 ${Math.round(accuracy * 100)}%` : "练习结果修正",
+        kind: "result",
+        content: {
+          ...payload,
+          correction: {
+            reason: args.reason,
+            correctedAt: new Date().toISOString(),
+          },
+        },
+        createdAt: new Date().toISOString(),
+        source: "agent",
+        status: "published",
+      });
+      broadcast({ tool: "page_revised", page, supersedesPageId: args.pageId });
+      await persistWrongAnswersFromResult(payload.results, payload.summary);
+      return { ok: true, pageId: page.id, supersedesPageId: args.pageId, summary: payload.summary };
+    },
+  },
+
+  supersede_page: {
+    schema: z.object({
+      pageId: z.string().min(1),
+      reason: z.string().min(12).describe("Required audit reason. Use only when the page is materially wrong or harmful."),
+    }),
+    handler: async (args) => {
+      const page = await supersedeLearningPage(args.pageId);
+      const marker = await appendLearningPage({
+        id: makeId("page_system"),
+        title: "页面已作废",
+        summary: args.reason,
+        kind: "system",
+        content: {
+          text: `页面 ${args.pageId} 已作废。原因：${args.reason}`,
+          supersedesPageId: args.pageId,
+        },
+        createdAt: new Date().toISOString(),
+        source: "system",
+        status: "published",
+        revision: 1,
+        supersedesPageId: args.pageId,
+      });
+      broadcast({ tool: "page_revised", page: marker, supersedesPageId: args.pageId });
+      return { ok: true, supersededPageId: page.id, markerPageId: marker.id };
     },
   },
 

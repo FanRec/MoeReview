@@ -16,9 +16,11 @@ Use MoeReview as a learning workspace interface, not as a teaching-method prompt
 5. Do not claim that the Web UI can wake an ended or idle Agent turn. Only `waiting` state created by `wait_for_response`, `ask_choice`, or `enter_standby` can be woken immediately.
 6. Use `enter_standby` when the user should be able to continue from the Web UI during this Agent turn. Each wait is capped at 280 seconds; if it returns `shouldContinueWaiting: true` and live input is still needed, call `enter_standby` again immediately.
 7. Use pages only for durable learning artifacts worth revisiting. Use `set_guidance_panel` for transient status, short suggestions, and next steps.
-8. Complete quiz loops once started: render quiz, wait/standby for answers, evaluate, then show result.
-9. Do not write low-value chatter into pages. Keep acknowledgements, "I am working on it", and brief navigation hints out of the learning timeline.
-10. If Hub or connection state is unhealthy, report it plainly and do not pretend the browser was updated.
+8. Complete quiz loops once started: render quiz, wait/standby for answers, evaluate, then show structured results with per-question verdicts or scores.
+9. Never pass natural-language grading lists as `show_result.results`; use `summary.feedback` or `summary.grading_notes` for narrative feedback.
+10. Use `correct_result` or `supersede_page` only with a concrete reason when previously published durable content is materially wrong.
+11. Do not write low-value chatter into pages. Keep acknowledgements, "I am working on it", and brief navigation hints out of the learning timeline.
+12. If Hub or connection state is unhealthy, report it plainly and do not pretend the browser was updated.
 
 ## Standard Turn Pattern
 

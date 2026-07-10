@@ -198,6 +198,81 @@ After showing a quiz, wait for answers with `wait_for_response` or `enter_standb
 
 Append quiz feedback and results. Include explanations, not just correctness.
 
+Required structure:
+
+```json
+{
+  "results": [
+    {
+      "id": "q1",
+      "verdict": "correct",
+      "score": 1,
+      "maxScore": 1,
+      "user_answer": "learner answer",
+      "correct_answer": "reference answer",
+      "explanation": "brief grading explanation"
+    }
+  ],
+  "summary": {
+    "time_spent": 120,
+    "feedback": "overall feedback",
+    "grading_notes": "optional natural-language grading notes"
+  }
+}
+```
+
+Rules:
+
+- Each result item must include `correct`, `verdict`, or `score` + `maxScore`.
+- Use `verdict: "partial"` with explicit `score` / `maxScore` for partially correct answers.
+- Do not put a natural-language bullet list into `results`; put narrative feedback in `summary.feedback` or `summary.grading_notes`.
+- The Hub derives `summary.accuracy` from structured per-question data.
+
+### `correct_result`
+
+Revise a previously published result page when the grading data was materially wrong.
+
+Use when:
+
+- a result page shows the wrong correctness, score, or answer mapping;
+- the Agent previously used the wrong result structure;
+- the learner would otherwise review incorrect grading history.
+
+Arguments:
+
+```json
+{
+  "pageId": "page_result_...",
+  "reason": "Concrete reason for the correction.",
+  "results": [],
+  "summary": {}
+}
+```
+
+Rules:
+
+- Always provide a specific `reason`.
+- Prefer this over creating a second unrelated result page.
+- Do not use it for small wording improvements that do not affect grading.
+
+### `supersede_page`
+
+Mark a page as superseded while preserving audit history.
+
+Use only when a durable page is materially wrong, misleading, duplicated, or harmful to continued study.
+
+Arguments:
+
+```json
+{ "pageId": "page_...", "reason": "Concrete reason for superseding this page." }
+```
+
+Rules:
+
+- Always provide a specific `reason`.
+- Do not use it for normal iteration or minor style edits.
+- Prefer `correct_result` for grading fixes.
+
 ### `set_session_title`
 
 Rename the bound session. Use clear subject/topic titles.

@@ -231,6 +231,42 @@ export async function appendLearningPage(
   return next;
 }
 
+/** Replace an existing page with a new revision and mark the old page superseded. */
+export async function reviseLearningPage(
+  pageId: string,
+  page: Omit<LearningPage, "index" | "previousPageId" | "revision" | "supersedesPageId">,
+): Promise<LearningPage> {
+  const pages = await readData<LearningPage[]>("pages.json");
+  const previous = pages.find((item) => item.id === pageId);
+  if (!previous) throw new Error(`page not found: ${pageId}`);
+  if (previous.status === "superseded") throw new Error(`page already superseded: ${pageId}`);
+
+  previous.status = "superseded";
+  const latest = pages[pages.length - 1];
+  const next: LearningPage = {
+    ...page,
+    id: page.id,
+    index: pages.length,
+    previousPageId: latest?.id,
+    supersedesPageId: previous.id,
+    revision: (previous.revision ?? 1) + 1,
+  };
+  pages.push(next);
+  await writeData("pages.json", pages);
+  return next;
+}
+
+/** Mark a page superseded without deleting audit history. */
+export async function supersedeLearningPage(pageId: string): Promise<LearningPage> {
+  const pages = await readData<LearningPage[]>("pages.json");
+  const page = pages.find((item) => item.id === pageId);
+  if (!page) throw new Error(`page not found: ${pageId}`);
+  if (page.status === "superseded") return page;
+  page.status = "superseded";
+  await writeData("pages.json", pages);
+  return page;
+}
+
 /** 追加一条纯前端活动日志。 */
 export async function appendActivityLog(
   item: Omit<ActivityLogItem, "id" | "timestamp"> & { id?: string; timestamp?: number },

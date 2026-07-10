@@ -57,7 +57,11 @@ export interface WrongAnswer {
 export interface ResultItem {
   id: string;
   correct: boolean;
+  verdict?: "correct" | "partial" | "wrong" | "skipped";
+  score?: number;
+  maxScore?: number;
   user_answer?: string;
+  correct_answer?: unknown;
   explanation?: string;
   code_output?: string;
 }
@@ -70,6 +74,7 @@ export interface ResultSummary {
   time_spent: number;
   /** Agent 反馈 */
   feedback?: string;
+  grading_notes?: string;
 }
 
 /** 结果(show_result 的载荷) */
@@ -165,6 +170,7 @@ export type ServerMessage =
   | { tool: "show_toast"; text: string; toastType?: ToastType }
   | { tool: "show_card"; title: string; content: string }
   | { tool: "page_created"; sessionId?: string; page: LearningPage }
+  | { tool: "page_revised"; sessionId?: string; page: LearningPage; supersedesPageId?: string }
   | { tool: "pages_created"; sessionId?: string; pages: LearningPage[] }
   | { tool: "pages_update"; pages: LearningPage[] }
   | { tool: "session_pages_update"; sessionId: string; pages: LearningPage[] }
