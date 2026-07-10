@@ -40,10 +40,13 @@ export interface SessionMeta {
 const EXAMFORGE_DIR = join(homedir(), ".examforge");
 export const SESSIONS_DIR = join(EXAMFORGE_DIR, "sessions");
 const DELETED_SESSIONS_FILE = join(EXAMFORGE_DIR, "deleted-sessions.json");
+const AGENT_STALE_MS = 30_000;
 const sessionContext = new AsyncLocalStorage<string>();
 
 export function getActiveSessionId(): string {
-  return sessionContext.getStore() ?? "default";
+  const sessionId = sessionContext.getStore();
+  if (!sessionId) throw new Error("no active MoeReview session context");
+  return sessionId;
 }
 
 export async function withSessionContext<T>(
@@ -71,10 +74,28 @@ function normalizeMeta(id: string, parsed: Partial<SessionMeta>): SessionMeta {
   };
 }
 
+function isLiveAgentStatus(status: AgentConnectionStatus | undefined): boolean {
+  return status === "idle" || status === "waiting" || status === "working";
+}
+
+function markStaleAgentDisconnected(meta: SessionMeta, now = Date.now()): SessionMeta {
+  const connection = meta.agentConnection;
+  if (!connection || !isLiveAgentStatus(connection.status)) return meta;
+  if (!connection.lastSeenAt || now - connection.lastSeenAt <= AGENT_STALE_MS) return meta;
+  return {
+    ...meta,
+    agentConnection: {
+      ...connection,
+      status: "disconnected",
+      lastSeenAt: now,
+    },
+  };
+}
+
 export async function readMeta(id: string): Promise<SessionMeta | null> {
   try {
     const raw = await fs.readFile(join(SESSIONS_DIR, id, "meta.json"), "utf-8");
-    return normalizeMeta(id, JSON.parse(raw) as Partial<SessionMeta>);
+    return markStaleAgentDisconnected(normalizeMeta(id, JSON.parse(raw) as Partial<SessionMeta>));
   } catch {
     return null;
   }
@@ -115,7 +136,8 @@ export async function writeMeta(meta: SessionMeta): Promise<void> {
   await fs.rename(tmpPath, filePath);
 }
 
-export async function ensureSession(id = "default"): Promise<SessionMeta> {
+export async function ensureSession(id: string): Promise<SessionMeta> {
+  if (!id) throw new Error("sessionId is required");
   await assertSessionNotDeleted(id);
   await fs.mkdir(SESSIONS_DIR, { recursive: true });
   const existing = await readMeta(id);
@@ -124,7 +146,7 @@ export async function ensureSession(id = "default"): Promise<SessionMeta> {
   const now = Date.now();
   const meta: SessionMeta = {
     id,
-    title: id === "default" ? "Untitled session" : "Untitled session",
+    title: "Untitled session",
     created: now,
     last_access: now,
     agentConnection: { status: "offline" },
@@ -134,7 +156,7 @@ export async function ensureSession(id = "default"): Promise<SessionMeta> {
 }
 
 export async function initSessions(): Promise<void> {
-  await ensureSession("default");
+  await fs.mkdir(SESSIONS_DIR, { recursive: true });
 }
 
 export async function createSession(title?: string): Promise<SessionMeta> {
@@ -166,15 +188,22 @@ export async function listSessions(): Promise<SessionMeta[]> {
     const stat = await fs.stat(join(SESSIONS_DIR, entry)).catch(() => null);
     if (!stat?.isDirectory()) continue;
     const meta = await readMeta(entry);
-    if (meta) metas.push(meta);
+    if (!meta) continue;
+    if (meta.agentConnection?.status === "disconnected") {
+      const raw = await fs.readFile(join(SESSIONS_DIR, entry, "meta.json"), "utf-8").catch(() => "");
+      if (raw) {
+        try {
+          const persisted = normalizeMeta(entry, JSON.parse(raw) as Partial<SessionMeta>);
+          if (isLiveAgentStatus(persisted.agentConnection?.status)) await writeMeta(meta);
+        } catch {
+          // Ignore malformed metadata here; readMeta already skipped unrecoverable sessions.
+        }
+      }
+    }
+    metas.push(meta);
   }
   metas.sort((a, b) => b.last_access - a.last_access);
   return metas;
-}
-
-export async function getMostRecentSessionId(): Promise<string> {
-  const sessions = await listSessions();
-  return sessions[0]?.id ?? "default";
 }
 
 export async function touchSession(id: string, field: "last_access" | "lastOpenedAt" = "last_access"): Promise<void> {
@@ -186,9 +215,6 @@ export async function touchSession(id: string, field: "last_access" | "lastOpene
 }
 
 export async function deleteSession(id: string): Promise<void> {
-  if (id === "default") {
-    throw new Error("cannot delete the default session");
-  }
   const meta = await readMeta(id);
   if (meta?.agentConnection?.status === "idle" || meta?.agentConnection?.status === "waiting" || meta?.agentConnection?.status === "working") {
     throw new Error("cannot delete a session with an active Agent connection");

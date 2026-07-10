@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { KeyRound, Trash2, Unplug } from "lucide-react";
+import { KeyRound, Power, Trash2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useExamForgeStore } from "../store";
 import type { ClientEvent, SessionMeta } from "../types";
@@ -68,9 +68,27 @@ export function SessionList({ sendEvent }: SessionListProps) {
 
       const instruction = buildClaimInstruction(data.code);
       await navigator.clipboard?.writeText(instruction).catch(() => undefined);
-      toast.success(`${data.force ? "强制" : ""}接管码已复制：${data.code}`);
+      toast.success(data.force ? `已断开当前 Agent，接管码已复制：${data.code}` : `接管码已复制：${data.code}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "生成接管码失败");
+    }
+  }
+
+  async function handleDisconnect(session: SessionMeta): Promise<void> {
+    if (!isActiveAgent(session)) {
+      toast.info("这个会话当前没有在线 Agent");
+      return;
+    }
+
+    try {
+      const response = await fetch(`${HUB_ORIGIN}/api/sessions/${encodeURIComponent(session.id)}/disconnect-agent`, {
+        method: "POST",
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(data.error ?? "断开 Agent 失败");
+      toast.success("已断开当前 Agent");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "断开 Agent 失败");
     }
   }
 
@@ -120,6 +138,16 @@ export function SessionList({ sendEvent }: SessionListProps) {
                   onClick={() => void handleClaim(session, true)}
                 >
                   <Unplug size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="session-item-claim danger"
+                  title="仅断开当前 Agent"
+                  aria-label="仅断开当前 Agent"
+                  disabled={!hasActiveAgent}
+                  onClick={() => void handleDisconnect(session)}
+                >
+                  <Power size={14} />
                 </button>
                 <button
                   type="button"

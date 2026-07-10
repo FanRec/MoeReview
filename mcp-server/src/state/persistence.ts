@@ -167,9 +167,7 @@ export async function writeData<T>(file: string, data: T, sessionId = getActiveS
  */
 export async function initStorage(): Promise<void> {
   // 创建当前会话目录(递归创建)
-  await ensureSession("default");
-  const sessionDir = join(EXAMFORGE_DIR, "sessions", "default");
-  await fs.mkdir(sessionDir, { recursive: true });
+  await fs.mkdir(join(EXAMFORGE_DIR, "sessions"), { recursive: true });
 
   // 确保 config.json 存在
   const configPath = join(EXAMFORGE_DIR, "config.json");
@@ -180,14 +178,6 @@ export async function initStorage(): Promise<void> {
   }
 
   // 确保所有会话级数据文件存在(已存在则跳过)
-  for (const [file, defaultContent] of Object.entries(SESSION_FILES)) {
-    const filePath = getDataPath(file, "default");
-    try {
-      await fs.access(filePath);
-    } catch {
-      await fs.writeFile(filePath, JSON.stringify(defaultContent, null, 2), "utf-8");
-    }
-  }
 }
 
 /** 追加一条错题到 wrong_answers.json。 */

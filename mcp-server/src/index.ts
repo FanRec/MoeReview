@@ -12,11 +12,67 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { allTools, TOOL_DESCRIPTIONS } from "./tools/registry.js";
 import { callHubTool, heartbeatAgent, registerAgent } from "./hub/client.js";
 
+function isAgentNotFound(error: unknown): boolean {
+  return error instanceof Error && error.message.includes("agent not found");
+}
+
 async function main(): Promise<void> {
   let agentId: string | null = null;
+  const clientName = process.env.MOEREVIEW_AGENT_NAME ?? "MCP Agent";
+
+  async function connectAgent(): Promise<string | null> {
+    try {
+      const registration = await registerAgent(clientName);
+      agentId = registration.agentId;
+      console.error(
+        registration.boundSessionId
+          ? `[moereview] Connected to Hub as ${registration.agentId}, bound session ${registration.boundSessionId}.`
+          : `[moereview] Connected to Hub as ${registration.agentId}, currently unbound. Use create_conversation_binding or claim_session.`,
+      );
+      return agentId;
+    } catch (error) {
+      agentId = null;
+      console.error(
+        `[moereview] MoeReview Hub is not running. Start the Hub first with "npm run hub". ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return null;
+    }
+  }
+
+  async function ensureAgent(): Promise<string | null> {
+    if (agentId) return agentId;
+    return connectAgent();
+  }
+
+  async function callToolWithReconnect(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const currentAgentId = await ensureAgent();
+    if (!currentAgentId) {
+      return {
+        ok: false,
+        error: "MoeReview Hub is not running. Start it with `npm run hub` in mcp-server.",
+      };
+    }
+
+    try {
+      return await callHubTool(currentAgentId, name, args);
+    } catch (error) {
+      if (!isAgentNotFound(error)) throw error;
+      console.error("[moereview] Hub forgot this Agent connection; re-registering and retrying tool call.");
+      const nextAgentId = await connectAgent();
+      if (!nextAgentId) {
+        return {
+          ok: false,
+          error: "MoeReview Hub is not running. Start it with `npm run hub` in mcp-server.",
+        };
+      }
+      return callHubTool(nextAgentId, name, args);
+    }
+  }
 
   try {
-    const registration = await registerAgent(process.env.MOEREVIEW_AGENT_NAME ?? "MCP Agent");
+    const registration = await registerAgent(clientName);
     agentId = registration.agentId;
     console.error(
       registration.boundSessionId
@@ -31,13 +87,23 @@ async function main(): Promise<void> {
     );
   }
 
-  if (agentId) {
-    setInterval(() => {
-      void heartbeatAgent(agentId as string).catch((error) => {
+  setInterval(() => {
+    void ensureAgent()
+      .then((currentAgentId) => {
+        if (!currentAgentId) return;
+        return heartbeatAgent(currentAgentId).catch((error) => {
+          if (isAgentNotFound(error)) {
+            agentId = null;
+            console.error("[moereview] Hub heartbeat lost Agent registration; will re-register.");
+            return;
+          }
+          console.error(`[moereview] Hub heartbeat failed: ${error instanceof Error ? error.message : String(error)}`);
+        });
+      })
+      .catch((error) => {
         console.error(`[moereview] Hub heartbeat failed: ${error instanceof Error ? error.message : String(error)}`);
       });
-    }, 10_000).unref();
-  }
+  }, 10_000).unref();
 
   const server = new McpServer({
     name: "moereview-agent-adapter",
@@ -50,25 +116,7 @@ async function main(): Promise<void> {
       name,
       { description, inputSchema: def.schema } as never,
       (async (args: Record<string, unknown>) => {
-        if (!agentId) {
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: JSON.stringify(
-                  {
-                    ok: false,
-                    error: "MoeReview Hub is not running. Start it with `npm run hub` in mcp-server.",
-                  },
-                  null,
-                  2,
-                ),
-              },
-            ],
-          };
-        }
-
-        const result = await callHubTool(agentId, name, args);
+        const result = await callToolWithReconnect(name, args);
         return {
           content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
         };

@@ -10,7 +10,7 @@
  */
 
 import { z } from "zod";
-import { broadcast, getConnectionDiagnostics } from "../ws/server.js";
+import { broadcast, broadcastSessionsUpdate, getConnectionDiagnostics } from "../ws/server.js";
 import { setSessionTitle } from "../state/store.js";
 import {
   appendCardCache,

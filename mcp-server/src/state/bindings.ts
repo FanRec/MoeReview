@@ -190,12 +190,12 @@ export async function markBindingDeletedForSession(sessionId: string): Promise<v
   if (changed) await writeBindingsMap(bindings);
 }
 
-export async function replaceActiveBindingForSession(sessionId: string): Promise<void> {
+export async function replaceBindingsForSession(sessionId: string, statuses: ConversationBindingStatus[]): Promise<void> {
   const bindings = await readBindingsMap();
   let changed = false;
   const now = Date.now();
   for (const [key, binding] of Object.entries(bindings)) {
-    if (binding.sessionId !== sessionId || binding.status !== "active") continue;
+    if (binding.sessionId !== sessionId || !statuses.includes(binding.status)) continue;
     bindings[key] = {
       ...binding,
       status: "replaced",
@@ -206,6 +206,10 @@ export async function replaceActiveBindingForSession(sessionId: string): Promise
     changed = true;
   }
   if (changed) await writeBindingsMap(bindings);
+}
+
+export async function replaceActiveBindingForSession(sessionId: string): Promise<void> {
+  await replaceBindingsForSession(sessionId, ["active"]);
 }
 
 export async function assertAgentOwnsActiveBinding(

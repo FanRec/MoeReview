@@ -409,13 +409,14 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
         // 切换会话时(currentSessionId 变化)清空内存视图,避免显示旧会话数据。
         // 保留 sessions / currentSessionId(刚设置)和 sessionTitle(随会话更新)。
         const oldId = get().currentSessionId;
-        const switched = oldId !== msg.currentId;
-        const currentSession = msg.sessions.find((session) => session.id === msg.currentId);
+        const nextId = msg.currentId || oldId;
+        const switched = oldId !== nextId;
+        const currentSession = msg.sessions.find((session) => session.id === nextId);
         if (switched) {
           set({
             sessions: msg.sessions,
-            currentSessionId: msg.currentId,
-            sessionTitle: currentSession?.title || (msg.currentId ? "Untitled session" : "MoeReview"),
+            currentSessionId: nextId,
+            sessionTitle: currentSession?.title || (nextId ? "Untitled session" : "MoeReview"),
             wrongAnswers: [],
             dashboardWidgets: [],
             guidance: null,
@@ -432,8 +433,8 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
         } else {
           set({
             sessions: msg.sessions,
-            currentSessionId: msg.currentId,
-            sessionTitle: currentSession?.title || (msg.currentId ? get().sessionTitle : "MoeReview"),
+            currentSessionId: nextId,
+            sessionTitle: currentSession?.title || (nextId ? get().sessionTitle : "MoeReview"),
           });
         }
         break;

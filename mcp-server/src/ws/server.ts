@@ -25,9 +25,12 @@ import {
   createConversationBinding,
   createSessionClaimCode,
   getConversationBinding,
+  listConversationBindings,
   markBindingConnected,
   markBindingDisconnected,
   replaceActiveBindingForSession,
+  replaceBindingsForSession,
+  type ConversationBinding,
 } from "../state/bindings.js";
 import {
   clearAgentConnection,
@@ -43,6 +46,7 @@ import {
   withSessionContext,
   getActiveSessionId,
   type AgentConnectionStatus,
+  type SessionMeta,
 } from "../state/sessions.js";
 import { withAgentContext } from "../state/agentContext.js";
 import { allTools } from "../tools/registry.js";
@@ -116,7 +120,16 @@ function send(client: WebClient, message: unknown): void {
 }
 
 export function broadcast(command: Record<string, unknown>): void {
-  const sessionId = String(command.sessionId ?? getActiveSessionId());
+  let sessionId = "";
+  if (typeof command.sessionId === "string") {
+    sessionId = command.sessionId;
+  } else {
+    try {
+      sessionId = getActiveSessionId();
+    } catch {
+      sessionId = "";
+    }
+  }
   const payload = { ...command, sessionId };
   for (const client of webClients.values()) {
     if (!sessionId || !client.openSessionId || client.openSessionId === sessionId) {
@@ -125,13 +138,53 @@ export function broadcast(command: Record<string, unknown>): void {
   }
 }
 
-async function broadcastSessionsUpdate(currentId?: string): Promise<void> {
-  const sessions = await listSessions();
+function isLiveStatus(status: string | undefined): boolean {
+  return status === "idle" || status === "waiting" || status === "working";
+}
+
+function statusForBinding(binding: ConversationBinding | undefined): AgentConnectionStatus {
+  if (!binding) return "offline";
+  if (binding.status === "deleted" || binding.status === "replaced") return "offline";
+  if (binding.status === "disconnected") return "disconnected";
+  if (!binding.agentId) return "disconnected";
+  const agent = agents.get(binding.agentId);
+  if (!agent) return "disconnected";
+  if (Date.now() - agent.lastSeenAt > AGENT_STALE_MS) return "disconnected";
+  return "idle";
+}
+
+async function listSessionsWithConnection(): Promise<SessionMeta[]> {
+  const [sessions, bindings] = await Promise.all([listSessions(), listConversationBindings()]);
+  return sessions.map((session) => {
+    const binding = bindings.find(
+      (item) => item.sessionId === session.id && item.status !== "deleted" && item.status !== "replaced",
+    );
+    const status = statusForBinding(binding);
+    return {
+      ...session,
+      agentConnection: binding
+        ? {
+            ...(session.agentConnection ?? { status }),
+            status: isLiveStatus(session.agentConnection?.status) && status === "idle"
+              ? session.agentConnection?.status ?? status
+              : status,
+            agentId: binding.agentId,
+            conversationKey: binding.conversationKey,
+            clientName: binding.clientName,
+            lastSeenAt: binding.lastSeenAt,
+          }
+        : { status: "offline" },
+    };
+  });
+}
+
+export async function broadcastSessionsUpdate(_reasonSessionId?: string): Promise<void> {
+  const sessions = await listSessionsWithConnection();
   for (const client of webClients.values()) {
     send(client, {
       tool: "sessions_update",
       sessions,
-      currentId: currentId ?? client.openSessionId ?? "",
+      currentId: client.openSessionId ?? "",
     });
   }
 }
@@ -295,9 +348,10 @@ export async function claimSessionForAgent(
   if (!agent) throw new Error(`agent not found: ${agentId}`);
   const claim = await consumeSessionClaimCode(code);
   const session = await ensureSession(claim.sessionId);
-  if (claim.force) {
-    await replaceActiveBindingForSession(session.id);
-    await disconnectSessionAgent(session.id);
+  const meta = await readMeta(session.id);
+  const hasLiveAgent = ["idle", "waiting", "working"].includes(meta?.agentConnection?.status ?? "");
+  if (!hasLiveAgent) {
+    await replaceBindingsForSession(session.id, ["active", "disconnected"]);
   }
   const binding = await createConversationBinding({
     sessionId: session.id,
@@ -386,10 +440,11 @@ async function handleWsMessage(client: WebClient, raw: string): Promise<void> {
   }
 
   const event = String(parsed.event ?? "");
-  const sessionId = String(parsed.sessionId ?? client.openSessionId ?? "default");
+  const sessionId = String(parsed.sessionId ?? client.openSessionId ?? "");
 
   if (event === "open_session" || event === "switch_session") {
-    const id = String(parsed.id ?? parsed.sessionId ?? "default");
+    const id = String(parsed.id ?? parsed.sessionId ?? "");
+    if (!id) return;
     await ensureSession(id);
     client.openSessionId = id;
     await touchSession(id, "lastOpenedAt");
@@ -443,7 +498,12 @@ async function handleWsMessage(client: WebClient, raw: string): Promise<void> {
       if (!force && ["idle", "waiting", "working"].includes(meta?.agentConnection?.status ?? "")) {
         throw new Error("session already has an active Agent");
       }
+      if (force) {
+        await replaceActiveBindingForSession(id);
+        await disconnectSessionAgent(id);
+      }
       const claim = await createSessionClaimCode(id, force);
+      await broadcastSessionsUpdate(id);
       send(client, { tool: "claim_code_created", sessionId: id, code: claim.code, expiresAt: claim.expiresAt, force });
     } catch (error) {
       send(client, {
@@ -452,6 +512,34 @@ async function handleWsMessage(client: WebClient, raw: string): Promise<void> {
         text: error instanceof Error ? error.message : "failed to create claim code",
       });
     }
+    return;
+  }
+
+  if (event === "disconnect_agent") {
+    try {
+      const id = String(parsed.id ?? sessionId);
+      if (!id) throw new Error("sessionId is required");
+      await ensureSession(id);
+      await replaceActiveBindingForSession(id);
+      await disconnectSessionAgent(id);
+      await broadcastSessionsUpdate(id);
+      send(client, { tool: "show_toast", toastType: "success", text: "Agent disconnected." });
+    } catch (error) {
+      send(client, {
+        tool: "show_toast",
+        toastType: "error",
+        text: error instanceof Error ? error.message : "failed to disconnect Agent",
+      });
+    }
+    return;
+  }
+
+  if (!sessionId) {
+    send(client, {
+      tool: "show_toast",
+      toastType: "warning",
+      text: "Select a MoeReview session before sending this action.",
+    });
     return;
   }
 
@@ -501,7 +589,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, pa
   }
 
   if (path === "/api/sessions" && method === "GET") {
-    json(res, 200, { sessions: await listSessions() });
+    json(res, 200, { sessions: await listSessionsWithConnection() });
     return true;
   }
 
@@ -567,8 +655,21 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, pa
         json(res, 409, { error: "session already has an active Agent" });
         return true;
       }
+      if (force) {
+        await replaceActiveBindingForSession(sessionId);
+        await disconnectSessionAgent(sessionId);
+      }
       const claim = await createSessionClaimCode(sessionId, force);
+      await broadcastSessionsUpdate(sessionId);
       json(res, 200, { code: claim.code, sessionId: claim.sessionId, expiresAt: claim.expiresAt, force: claim.force });
+      return true;
+    }
+    if (resource === "disconnect-agent" && method === "POST") {
+      await ensureSession(sessionId);
+      await replaceActiveBindingForSession(sessionId);
+      await disconnectSessionAgent(sessionId);
+      await broadcastSessionsUpdate(sessionId);
+      json(res, 200, { ok: true });
       return true;
     }
   }

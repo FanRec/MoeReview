@@ -46,6 +46,7 @@ export function useExamForge() {
     let disposed = false;
     let manualClose = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let sessionsPoller: ReturnType<typeof setInterval> | null = null;
     let backoff = INITIAL_BACKOFF_MS;
 
     async function fetchSessions(): Promise<void> {
@@ -117,7 +118,7 @@ export function useExamForge() {
 
         if (msg.tool === "claim_code_created") {
           void navigator.clipboard?.writeText(buildClaimInstruction(msg.code)).catch(() => undefined);
-          showToast(`${"force" in msg && msg.force ? "强制" : ""}接管码已复制：${msg.code}`, "success");
+          showToast(msg.force ? `已断开当前 Agent，接管码已复制：${msg.code}` : `接管码已复制：${msg.code}`, "success");
           return;
         }
 
@@ -143,12 +144,16 @@ export function useExamForge() {
     }
 
     void fetchSessions();
+    sessionsPoller = setInterval(() => {
+      void fetchSessions();
+    }, 10_000);
     connect();
 
     return () => {
       disposed = true;
       manualClose = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (sessionsPoller) clearInterval(sessionsPoller);
       const ws = wsRef.current;
       if (ws) {
         ws.onclose = null;
