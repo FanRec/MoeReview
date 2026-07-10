@@ -6,6 +6,7 @@
   "type": "module",
   "main": "dist/index.js",
   "bin": {
+    "moereview": "dist/index.js",
     "examforge": "dist/index.js"
   },
   "scripts": {
