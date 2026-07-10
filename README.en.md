@@ -29,6 +29,7 @@
 - [Architecture](#architecture)
 - [Repository layout](#repository-layout)
 - [Requirements](#requirements)
+- [Quick start](#quick-start)
 - [Install and build](#install-and-build)
 - [Start the Hub](#start-the-hub)
 - [Configure the MCP Adapter](#configure-the-mcp-adapter)
@@ -86,6 +87,8 @@ This separation means restarting or switching agents should not make the website
 +-- skills/
 |   +-- moereview-agent/      # Optional Codex skill for using MoeReview correctly
 +-- docs/                    # Design notes and specs
++-- scripts/                 # Local quick-start and check scripts
++-- start.cmd                # Windows double-click entry
 +-- README.md                # Chinese README
 +-- README.en.md             # English README
 ```
@@ -97,6 +100,47 @@ This separation means restarting or switching agents should not make the website
 - An MCP-capable agent/client
 
 The project currently targets local single-user use. Account systems, cloud sync, and permission models are not included yet.
+
+## Quick start
+
+On Windows, double-click:
+
+```text
+start.cmd
+```
+
+Or run from the repository root:
+
+```powershell
+npm run start
+```
+
+This will:
+
+1. Check Node.js and npm.
+2. Install missing `web` / `mcp-server` dependencies.
+3. Build frontend and backend.
+4. Check port `3456`.
+5. Open the browser.
+6. Start the MoeReview Hub.
+
+To check the environment only:
+
+```powershell
+npm run check
+```
+
+To start without opening a browser:
+
+```powershell
+npm run start:no-open
+```
+
+The quick-start script does not kill port owners automatically. If `3456` is already in use, stop the old process manually or use:
+
+```powershell
+.\scripts\start.ps1 -Port 4567
+```
 
 ## Install and build
 

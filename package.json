@@ -1,0 +1,13 @@
+{
+  "name": "moereview-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "setup": "npm --prefix web install && npm --prefix mcp-server install",
+    "build": "npm --prefix web run build && npm --prefix mcp-server run build",
+    "check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1",
+    "start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1",
+    "start:no-open": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1 -NoOpen"
+  }
+}

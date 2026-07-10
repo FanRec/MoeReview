@@ -29,6 +29,7 @@
 - [架构](#架构)
 - [目录结构](#目录结构)
 - [环境要求](#环境要求)
+- [快速启动](#快速启动)
 - [安装与构建](#安装与构建)
 - [启动 Hub](#启动-hub)
 - [配置 MCP Adapter](#配置-mcp-adapter)
@@ -86,6 +87,8 @@ MoeReview 后端拆成两个角色：
 +-- skills/
 |   +-- moereview-agent/      # 可选 Codex skill：约束 Agent 正确使用 MoeReview
 +-- docs/                    # 设计文档
++-- scripts/                 # 本地快速启动与检查脚本
++-- start.cmd                # Windows 双击启动入口
 +-- README.md                # 中文文档
 +-- README.en.md             # 英文文档
 ```
@@ -97,6 +100,47 @@ MoeReview 后端拆成两个角色：
 - 一个支持 MCP 的 Agent / 客户端
 
 当前项目优先服务本地单用户场景。账号系统、云同步、权限模型都还没引入。
+
+## 快速启动
+
+Windows 用户可以直接双击：
+
+```text
+start.cmd
+```
+
+或者在仓库根目录运行：
+
+```powershell
+npm run start
+```
+
+这会自动：
+
+1. 检查 Node.js 和 npm。
+2. 安装缺失的 `web` / `mcp-server` 依赖。
+3. 构建前端和后端。
+4. 检查 `3456` 端口。
+5. 打开浏览器。
+6. 启动 MoeReview Hub。
+
+如果只想检查环境：
+
+```powershell
+npm run check
+```
+
+如果不想自动打开浏览器：
+
+```powershell
+npm run start:no-open
+```
+
+快速启动脚本不会自动 kill 端口占用者。如果 `3456` 被占用，请手动停止旧进程，或者使用：
+
+```powershell
+.\scripts\start.ps1 -Port 4567
+```
 
 ## 安装与构建
 
