@@ -244,6 +244,7 @@ skills/moereview-agent/
 - 显式绑定会话。
 - 每轮开始读取 pending messages。
 - 真实地区分 `idle` / `waiting` / `working` / `disconnected`。
+- 把讲解、总结、出题、批改和复习计划优先渲染到 MoeReview Web UI，而不是只写在 Agent 聊天里。
 - 只有有长期回看价值的内容才创建 page。
 - 临时状态和下一步建议放到侧边栏 guidance。
 
@@ -258,6 +259,18 @@ Use $moereview-agent
 ```text
 skills/moereview-agent/SKILL.md
 ```
+
+如果你的 Agent 不会自动选择 skill，MoeReview 不能从 Hub 侧强制模型调用 MCP 工具。推荐在具体复习目录放一个 `AGENTS.md`，把 MoeReview 设成默认 Web-first 工作区，例如：
+
+```markdown
+# MoeReview Web-First Study Workspace
+
+如果 MoeReview MCP 工具可用，复习、讲解、出题、批改、总结前必须使用 `$moereview-agent`。
+实质学习内容写入 MoeReview pages / quiz / result / guidance，Agent 聊天只保留短状态和错误说明。
+需要用户继续操作时使用 `enter_standby`，让用户留在 Web UI。
+```
+
+这类工作区默认指令能减少每次手动输入 `Use $moereview-agent` 的次数。
 
 ### 结果页与修正工具
 

@@ -1,4 +1,4 @@
 interface:
   display_name: "MoeReview Agent"
-  short_description: "Use MoeReview bindings, sessions, pages, waits, and guidance."
-  default_prompt: "Use $moereview-agent to bind this Agent conversation to MoeReview, then route pages, waits, and guidance correctly."
+  short_description: "Route study work through MoeReview Web UI, not Agent chat."
+  default_prompt: "Use $moereview-agent. Treat MoeReview as the primary study workspace: bind or claim the session, read pending messages/snapshots, render substantive explanations, quizzes, grading, corrections, and plans into MoeReview pages/results/guidance, and keep Agent-chat replies minimal unless MoeReview is unavailable."
