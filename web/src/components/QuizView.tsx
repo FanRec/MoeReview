@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { Star } from "lucide-react";
 import { useExamForgeStore } from "../store";
 import type { ClientEvent, QuizQuestion } from "../types";
 import { formatAnswer, judgeChoice, judgeFill } from "../utils/judge";
@@ -29,13 +30,10 @@ export function QuizView({ sendEvent }: QuizViewProps) {
   const currentQuestionIndex = useExamForgeStore((s) => s.currentQuestionIndex);
   const userAnswers = useExamForgeStore((s) => s.userAnswers);
   const favorites = useExamForgeStore((s) => s.favorites);
-  const pages = useExamForgeStore((s) => s.pages);
-  const currentPageIndex = useExamForgeStore((s) => s.currentPageIndex);
   const nextQuestion = useExamForgeStore((s) => s.nextQuestion);
   const prevQuestion = useExamForgeStore((s) => s.prevQuestion);
   const setUserAnswer = useExamForgeStore((s) => s.setUserAnswer);
   const addWrongAnswer = useExamForgeStore((s) => s.addWrongAnswer);
-  const currentPageId = pages[currentPageIndex]?.id;
 
   // sequential:当前题提交状态、对错反馈、是否查看答案
   const [submitted, setSubmitted] = useState(false);
@@ -51,9 +49,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     setPeeking(false);
   }, [currentQuestionIndex, quiz]);
 
-  if (!quiz || quiz.questions.length === 0) return null;
-
-  const questions = quiz.questions;
+  const questions = quiz?.questions ?? [];
   const currentQ = questions[currentQuestionIndex];
   const isLast = currentQuestionIndex >= questions.length - 1;
 
@@ -127,12 +123,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     const next = !peeking;
     setPeeking(next);
     if (next) {
-      sendEvent({
-        event: "activity_log",
-        activity: "peek_answer",
-        pageId: currentPageId,
-        payload: { questionId: currentQ.id },
-      });
+      sendEvent({ event: "quiz_action", action: "peek_answer", id: currentQ.id });
     }
   };
 
@@ -164,7 +155,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     });
   };
 
-  /** 渲染星标按钮(已收藏实心 ⭐,未收藏空心 ☆) */
+  /** 渲染收藏按钮 */
   const renderFavButton = (q: QuizQuestion) => (
     <button
       type="button"
@@ -174,7 +165,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
       aria-label={isFavorited(q.id) ? "取消收藏" : "收藏"}
       aria-pressed={isFavorited(q.id)}
     >
-      {isFavorited(q.id) ? "★" : "☆"}
+      <Star size={18} fill={isFavorited(q.id) ? "currentColor" : "none"} />
     </button>
   );
 
@@ -252,6 +243,8 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     }, 2000);
     return () => clearTimeout(timer);
   }, [submitted, feedback, isLast, userAnswers, nextQuestion, sendEvent]);
+
+  if (!quiz || questions.length === 0 || !currentQ) return null;
 
   // ---- 渲染单题 ----
   const renderQuestionBody = (q: QuizQuestion, disabled: boolean) => {
@@ -369,12 +362,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     setPeekIds((prev) => {
       const next = { ...prev, [id]: !prev[id] };
       if (next[id]) {
-        sendEvent({
-          event: "activity_log",
-          activity: "peek_answer",
-          pageId: currentPageId,
-          payload: { questionId: id },
-        });
+        sendEvent({ event: "quiz_action", action: "peek_answer", id });
       }
       return next;
     });

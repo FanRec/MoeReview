@@ -13,6 +13,7 @@
  */
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Send, Trash2, X } from "lucide-react";
 import type { ClientEvent, QuickQaConfig, QuickQaMessage } from "../types";
 import { isQuickQaConfigured, streamChat, type ChatMessage } from "../services/quickQa";
 import { MarkdownRenderer } from "./MarkdownRenderer";
@@ -219,7 +220,8 @@ export function QuickQaDrawer({
             disabled={streaming || messages.length === 0}
             title="清空对话"
           >
-            清空
+            <Trash2 size={16} />
+            <span>清空</span>
           </button>
           <button
             type="button"
@@ -228,7 +230,7 @@ export function QuickQaDrawer({
             title="关闭"
             aria-label="关闭"
           >
-            ×
+            <X size={18} />
           </button>
         </div>
       </header>
@@ -297,7 +299,8 @@ export function QuickQaDrawer({
               onClick={handleSend}
               disabled={streaming || input.trim().length === 0}
             >
-              发送
+              <Send size={16} />
+              <span>发送</span>
             </button>
           </footer>
         </>

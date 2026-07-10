@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { Eye, EyeOff, X } from "lucide-react";
 import type { QuickQaConfig } from "../types";
 import {
   DEFAULT_QUICK_QA_CONFIG,
@@ -105,7 +106,7 @@ export function QuickQaSettings({
             onClick={onClose}
             aria-label="关闭"
           >
-            ×
+            <X size={18} />
           </button>
         </div>
 
@@ -150,7 +151,7 @@ export function QuickQaSettings({
               onClick={() => setShowKey((s) => !s)}
               title={showKey ? "隐藏" : "显示"}
             >
-              {showKey ? "🙈" : "👁"}
+              {showKey ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
           </div>
         </div>

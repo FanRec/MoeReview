@@ -8,6 +8,7 @@
  * 样式复用 .wrong-* 类(错题本同构),避免新增 CSS。
  */
 import { useExamForgeStore } from "../store";
+import { Bookmark } from "lucide-react";
 import type { ClientEvent } from "../types";
 
 interface FavoritesViewProps {
@@ -46,7 +47,8 @@ export function FavoritesView({ sendEvent }: FavoritesViewProps) {
   if (favorites.length === 0) {
     return (
       <div className="wrong-empty">
-        <p className="wrong-empty-hint">还没有收藏,在题目上点 ⭐ 即可收藏</p>
+        <Bookmark size={22} aria-hidden="true" />
+        <p className="wrong-empty-hint">还没有收藏</p>
       </div>
     );
   }

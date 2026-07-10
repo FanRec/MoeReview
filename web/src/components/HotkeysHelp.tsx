@@ -5,6 +5,8 @@
  * - 快捷键分两组:全局、做题视图(sequential)
  */
 
+import { X } from "lucide-react";
+
 interface HotkeysHelpProps {
   /** 是否显示 */
   open: boolean;
@@ -71,7 +73,7 @@ export function HotkeysHelp({ open, onClose }: HotkeysHelpProps) {
             onClick={onClose}
             aria-label="关闭"
           >
-            ×
+            <X size={18} />
           </button>
         </div>
         {renderGroup("全局", globalHotkeys)}

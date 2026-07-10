@@ -4,6 +4,7 @@ import { Toaster } from "sonner";
 import "katex/dist/katex.min.css";
 import "highlight.js/styles/github-dark.css";
 import "./index.css";
+import "./design-system.css";
 import App from "./App.tsx";
 
 createRoot(document.getElementById("root")!).render(

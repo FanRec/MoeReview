@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useExamForgeStore } from "../store";
 import { useTheme } from "../hooks/useTheme";
+import { Focus, Maximize2, Moon, Pause, Play, RotateCcw, Sun } from "lucide-react";
 
 /** 把秒数格式化为 mm:ss */
 function formatTime(seconds: number): string {
@@ -112,7 +113,7 @@ function StudyTimer() {
         onClick={toggle}
         aria-label={running ? "暂停" : "开始"}
       >
-        {running ? "⏸" : "▶"}
+        {running ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
       </button>
       <span className="study-timer-time">{formatTime(elapsed)}</span>
       <button
@@ -122,7 +123,7 @@ function StudyTimer() {
         aria-label="重置"
         title="重置"
       >
-        ↺
+        <RotateCcw size={14} />
       </button>
     </span>
   );
@@ -148,13 +149,15 @@ export function TopBar() {
 
   return (
     <header className="topbar">
-      <span className={status.className}>
-        <i className="dot" aria-hidden="true" />
-        {status.text}
-      </span>
-      <h1 className="session-title">{sessionTitle}</h1>
-      <StudyTimer />
+      <div className="topbar-title-group">
+        <h1 className="session-title">{sessionTitle}</h1>
+        <span className={status.className}>
+          <i className="dot" aria-hidden="true" />
+          {status.text}
+        </span>
+      </div>
       <div className="topbar-tools">
+        <StudyTimer />
         <button
           type="button"
           className={`topbar-icon-btn${focusMode ? " active" : ""}`}
@@ -163,7 +166,7 @@ export function TopBar() {
           aria-label="切换专注模式"
           aria-pressed={focusMode}
         >
-          {focusMode ? "🖮" : "◧"}
+          {focusMode ? <Focus size={18} /> : <Maximize2 size={18} />}
         </button>
         <button
           type="button"
@@ -172,7 +175,7 @@ export function TopBar() {
           title={resolvedTheme === "dark" ? "切换到浅色 (D)" : "切换到深色 (D)"}
           aria-label="切换深浅主题"
         >
-          {resolvedTheme === "dark" ? "☾" : "☀"}
+          {resolvedTheme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
         </button>
       </div>
     </header>

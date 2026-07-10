@@ -12,6 +12,8 @@
   "dependencies": {
     "highlight.js": "^11.11.1",
     "katex": "^0.17.0",
+    "lucide-react": "^1.24.0",
+    "motion": "^12.42.2",
     "pyodide": "^314.0.2",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",

@@ -28,14 +28,12 @@ function App() {
 
   return (
     <div className={`app${focusMode ? " focus-mode" : ""}`}>
-      <TopBar />
-      <div className="app-body">
-        <Sidebar sendEvent={sendEvent} />
-        <div className="app-main">
-          <ProgressBar />
-          <MainContent sendEvent={sendEvent} />
-          <InputBar sendEvent={sendEvent} />
-        </div>
+      <Sidebar sendEvent={sendEvent} />
+      <div className="app-main">
+        <TopBar />
+        <ProgressBar />
+        <MainContent sendEvent={sendEvent} />
+        <InputBar sendEvent={sendEvent} />
       </div>
       <ChoiceModal sendEvent={sendEvent} />
       <HotkeysHelp open={showHelp} onClose={() => setShowHelp(false)} />

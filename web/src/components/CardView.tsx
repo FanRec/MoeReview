@@ -1,7 +1,3 @@
-/**
- * 卡片视图:展示标题 + Markdown 内容。
- */
-
 import { useExamForgeStore } from "../store";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 
@@ -10,9 +6,12 @@ export function CardView() {
   if (!card) return null;
 
   return (
-    <article className="card">
-      <h2 className="card-title">{card.title}</h2>
-      <div className="card-content">
+    <article className="learning-document">
+      <header className="document-head">
+        <span className="document-kicker">知识讲解</span>
+        <h2>{card.title}</h2>
+      </header>
+      <div className="document-body">
         <MarkdownRenderer content={card.content} />
       </div>
     </article>

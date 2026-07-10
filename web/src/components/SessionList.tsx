@@ -12,6 +12,7 @@
  * - 底部"新建会话"按钮 → 发送 create_session(无标题)
  */
 import type { CSSProperties } from "react";
+import { Plus, Trash2 } from "lucide-react";
 import { useExamForgeStore } from "../store";
 import type { ClientEvent } from "../types";
 import { formatRelativeTime } from "../utils/time";
@@ -76,7 +77,7 @@ export function SessionList({ sendEvent }: SessionListProps) {
                   aria-label="删除会话"
                   onClick={() => handleDelete(session.id, isCurrent)}
                 >
-                  ×
+                  <Trash2 size={14} />
                 </button>
               </li>
             );
@@ -89,7 +90,8 @@ export function SessionList({ sendEvent }: SessionListProps) {
         className="session-create-btn"
         onClick={handleCreate}
       >
-        + 新建会话
+        <Plus size={15} />
+        <span>新建会话</span>
       </button>
     </div>
   );
