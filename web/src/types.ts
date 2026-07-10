@@ -150,6 +150,7 @@ export interface SessionMeta {
   agentConnection?: {
     status: "offline" | "idle" | "waiting" | "working" | "disconnected";
     agentId?: string;
+    conversationKey?: string;
     clientName?: string;
     connectedAt?: number;
     lastSeenAt?: number;
@@ -186,8 +187,10 @@ export type ServerMessage =
       sessionId: string;
       status: "offline" | "idle" | "waiting" | "working" | "disconnected";
       agentId?: string;
+      conversationKey?: string;
       lastSeenAt?: number;
-    };
+    }
+  | { tool: "claim_code_created"; sessionId: string; code: string; expiresAt: number; force?: boolean };
 
 /** Client -> Server 事件 */
 export type ClientEvent = { event: string } & Record<string, unknown>;

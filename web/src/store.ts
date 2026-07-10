@@ -452,6 +452,7 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
                     ...(session.agentConnection ?? { status: "offline" as const }),
                     status: msg.status,
                     agentId: msg.agentId,
+                    conversationKey: msg.conversationKey,
                     lastSeenAt: msg.lastSeenAt,
                   },
                 }

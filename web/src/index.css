@@ -2117,6 +2117,43 @@ body {
     background var(--dur-fast) var(--ease-out);
 }
 
+.session-item-claim {
+  flex-shrink: 0;
+  width: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--color-border-soft);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.session-item:hover .session-item-claim {
+  opacity: 1;
+}
+
+.session-item-claim:hover {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.session-item-claim.danger:hover {
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+.session-item-claim:disabled,
+.session-item-delete:disabled {
+  cursor: not-allowed;
+  opacity: 0.25;
+}
+
 .session-item:hover .session-item-delete {
   opacity: 1;
 }

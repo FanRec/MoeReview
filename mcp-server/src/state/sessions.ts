@@ -9,6 +9,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { markBindingDeletedForSession } from "./bindings.js";
 
 export type AgentConnectionStatus =
   | "offline"
@@ -20,6 +21,7 @@ export type AgentConnectionStatus =
 export interface AgentConnectionMeta {
   status: AgentConnectionStatus;
   agentId?: string;
+  conversationKey?: string;
   clientName?: string;
   connectedAt?: number;
   lastSeenAt?: number;
@@ -37,6 +39,7 @@ export interface SessionMeta {
 
 const EXAMFORGE_DIR = join(homedir(), ".examforge");
 export const SESSIONS_DIR = join(EXAMFORGE_DIR, "sessions");
+const DELETED_SESSIONS_FILE = join(EXAMFORGE_DIR, "deleted-sessions.json");
 const sessionContext = new AsyncLocalStorage<string>();
 
 export function getActiveSessionId(): string {
@@ -77,6 +80,32 @@ export async function readMeta(id: string): Promise<SessionMeta | null> {
   }
 }
 
+async function readDeletedSessions(): Promise<Record<string, { id: string; deletedAt: number }>> {
+  try {
+    return JSON.parse(await fs.readFile(DELETED_SESSIONS_FILE, "utf-8")) as Record<string, { id: string; deletedAt: number }>;
+  } catch {
+    return {};
+  }
+}
+
+async function writeDeletedSessions(deleted: Record<string, { id: string; deletedAt: number }>): Promise<void> {
+  await fs.mkdir(EXAMFORGE_DIR, { recursive: true });
+  const tmpPath = `${DELETED_SESSIONS_FILE}.tmp`;
+  await fs.writeFile(tmpPath, JSON.stringify(deleted, null, 2), "utf-8");
+  await fs.rename(tmpPath, DELETED_SESSIONS_FILE);
+}
+
+export async function isSessionDeleted(id: string): Promise<boolean> {
+  const deleted = await readDeletedSessions();
+  return Boolean(deleted[id]);
+}
+
+export async function assertSessionNotDeleted(id: string): Promise<void> {
+  if (await isSessionDeleted(id)) {
+    throw new Error("session has been deleted");
+  }
+}
+
 export async function writeMeta(meta: SessionMeta): Promise<void> {
   const dir = join(SESSIONS_DIR, meta.id);
   await fs.mkdir(dir, { recursive: true });
@@ -87,6 +116,7 @@ export async function writeMeta(meta: SessionMeta): Promise<void> {
 }
 
 export async function ensureSession(id = "default"): Promise<SessionMeta> {
+  await assertSessionNotDeleted(id);
   await fs.mkdir(SESSIONS_DIR, { recursive: true });
   const existing = await readMeta(id);
   if (existing) return existing;
@@ -156,11 +186,18 @@ export async function touchSession(id: string, field: "last_access" | "lastOpene
 }
 
 export async function deleteSession(id: string): Promise<void> {
+  if (id === "default") {
+    throw new Error("cannot delete the default session");
+  }
   const meta = await readMeta(id);
   if (meta?.agentConnection?.status === "idle" || meta?.agentConnection?.status === "waiting" || meta?.agentConnection?.status === "working") {
     throw new Error("cannot delete a session with an active Agent connection");
   }
+  await markBindingDeletedForSession(id);
   await fs.rm(join(SESSIONS_DIR, id), { recursive: true, force: true });
+  const deleted = await readDeletedSessions();
+  deleted[id] = { id, deletedAt: Date.now() };
+  await writeDeletedSessions(deleted);
 }
 
 export async function updateSessionTitle(id: string, title: string): Promise<void> {

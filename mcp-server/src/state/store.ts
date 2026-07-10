@@ -114,6 +114,17 @@ export function queueLength(sessionId = getActiveSessionId()): number {
   return getQueue(sessionId).length;
 }
 
+export function clearSessionRuntimeState(sessionId: string): void {
+  const waiter = waiters.get(sessionId);
+  if (waiter) {
+    clearTimeout(waiter.timer);
+    waiter.resolve([]);
+    waiters.delete(sessionId);
+  }
+  queues.delete(sessionId);
+  sessionTitles.delete(sessionId);
+}
+
 export function setSessionTitle(title: string, sessionId = getActiveSessionId()): void {
   sessionTitles.set(sessionId, title);
 }

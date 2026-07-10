@@ -2,7 +2,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 export interface AgentRequestContext {
   agentId: string;
-  boundSessionId: string;
+  conversationKey?: string;
+  boundSessionId?: string;
 }
 
 const agentContext = new AsyncLocalStorage<AgentRequestContext>();

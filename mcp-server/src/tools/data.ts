@@ -18,8 +18,77 @@ import {
   type LearningPage,
   type ActivityLogItem,
 } from "../state/persistence.js";
+import { getAgentContext } from "../state/agentContext.js";
+import { readMeta } from "../state/sessions.js";
+
+function latest<T>(items: T[], limit: number): T[] {
+  return items.slice(Math.max(0, items.length - limit));
+}
+
+export async function buildSessionSnapshot(sessionId: string, limit = 5): Promise<Record<string, unknown>> {
+  const safeLimit = Math.min(Math.max(1, limit), 50);
+  const [session, pages, wrongAnswers, favorites, qaHistory, activityLog, guidance] = await Promise.all([
+    readMeta(sessionId),
+    readData<LearningPage[]>("pages.json", sessionId),
+    readData<WrongAnswerItem[]>("wrong_answers.json", sessionId),
+    readData<unknown[]>("favorites.json", sessionId),
+    readData<QaItem[]>("qa_memory.json", sessionId),
+    readData<ActivityLogItem[]>("activity_log.json", sessionId),
+    readData<Record<string, unknown>>("guidance.json", sessionId),
+  ]);
+
+  const latestPage = pages.at(-1);
+  const lastActivity = activityLog.at(-1);
+  return {
+    session: session
+      ? {
+          id: session.id,
+          title: session.title,
+          created: session.created,
+          last_access: session.last_access,
+          agentStatus: session.agentConnection?.status ?? "offline",
+        }
+      : null,
+    pages: {
+      count: pages.length,
+      latest: latestPage ?? null,
+      outline: latest(pages, safeLimit).map((page) => ({
+        id: page.id,
+        title: page.title,
+        summary: page.summary,
+        kind: page.kind,
+        createdAt: page.createdAt,
+      })),
+    },
+    wrongAnswers: { count: wrongAnswers.length, latest: latest(wrongAnswers, safeLimit) },
+    favorites: { count: favorites.length, latest: latest(favorites, safeLimit) },
+    qaHistory: { count: qaHistory.length, latest: latest(qaHistory, safeLimit) },
+    activityLog: { count: activityLog.length, latest: latest(activityLog, safeLimit) },
+    guidance: { current: Object.keys(guidance ?? {}).length > 0 ? guidance : null },
+    suggestedNextStep: lastActivity
+      ? "Review the latest activity and continue from the user's current context."
+      : "Call get_pages or create the first learning page before continuing.",
+  };
+}
 
 export const dataTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHandler }> = {
+  get_session_snapshot: {
+    schema: z.object({
+      includePages: z.boolean().optional(),
+      includeWrongAnswers: z.boolean().optional(),
+      includeFavorites: z.boolean().optional(),
+      includeQaHistory: z.boolean().optional(),
+      includeActivityLog: z.boolean().optional(),
+      limit: z.number().int().positive().max(50).optional(),
+    }),
+    handler: async (args) => {
+      const ctx = getAgentContext();
+      if (!ctx?.boundSessionId) return { ok: false, error: "no bound MoeReview session" };
+      const snapshot = await buildSessionSnapshot(ctx.boundSessionId, (args.limit as number | undefined) ?? 5);
+      return { ok: true, sessionId: ctx.boundSessionId, snapshot };
+    },
+  },
+
   get_wrong_answers: {
     schema: z.object({
       chapter: z.string().optional().describe("按章节筛选错题。"),

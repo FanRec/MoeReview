@@ -29,6 +29,13 @@ function getUrlSessionId(): string {
   return new URLSearchParams(window.location.search).get("session") ?? "";
 }
 
+function buildClaimInstruction(code: string): string {
+  return [
+    `接管 MoeReview 会话：${code}。`,
+    "接管后请先调用 get_session_snapshot，读取历史页面、错题、收藏和问答记录，再继续复习。",
+  ].join("\n");
+}
+
 export function useExamForge() {
   const wsRef = useRef<WebSocket | null>(null);
   const autoOpenedAgentSessionRef = useRef(false);
@@ -105,6 +112,12 @@ export function useExamForge() {
 
         if (msg.tool === "show_toast") {
           showToast(msg.text, msg.toastType ?? "info");
+          return;
+        }
+
+        if (msg.tool === "claim_code_created") {
+          void navigator.clipboard?.writeText(buildClaimInstruction(msg.code)).catch(() => undefined);
+          showToast(`${"force" in msg && msg.force ? "强制" : ""}接管码已复制：${msg.code}`, "success");
           return;
         }
 

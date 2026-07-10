@@ -19,7 +19,9 @@ async function main(): Promise<void> {
     const registration = await registerAgent(process.env.MOEREVIEW_AGENT_NAME ?? "MCP Agent");
     agentId = registration.agentId;
     console.error(
-      `[moereview] Connected to Hub as ${registration.agentId}, bound session ${registration.boundSessionId}.`,
+      registration.boundSessionId
+        ? `[moereview] Connected to Hub as ${registration.agentId}, bound session ${registration.boundSessionId}.`
+        : `[moereview] Connected to Hub as ${registration.agentId}, currently unbound. Use create_conversation_binding or claim_session.`,
     );
   } catch (error) {
     console.error(
