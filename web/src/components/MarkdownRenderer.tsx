@@ -9,13 +9,14 @@
  * 5. PDF 预览:自定义语法 !pdf(path, pages=12-13)
  * 6. 折叠区域:自定义语法 !!! 标题 \n 内容 \n !!!
  * 7. 提示框:blockquote 首字符为 emoji 时渲染成带色提示框
- *
- * 实现策略:react-markdown 的 components prop 拦截 + content 预处理,不编写 remark/rehype AST 插件。
+ * 8. HTML 交互预览:```html-preview,在隔离 iframe 中运行完整 HTML/CSS/JS
  */
 
 import {
+  createContext,
   isValidElement,
   memo,
+  useContext,
   useMemo,
   useRef,
   useState,
@@ -32,18 +33,68 @@ import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import { visit } from "unist-util-visit";
+import {
+  BellRing,
+  BookOpenText,
+  Brain,
+  CircleCheck,
+  FlaskConical,
+  GitCompareArrows,
+  Link2,
+  ListOrdered,
+  Network,
+  Sigma,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
+import type { MarkdownRenderMode } from "../types/htmlPreview";
+import { rehypeHtmlPreview, remarkHtmlPreviewMeta } from "../markdown/rehypeHtmlPreview";
+import { rehypeMermaid, remarkMermaidMeta } from "../markdown/rehypeMermaid";
+import { HtmlPreview } from "./HtmlPreview";
+import { MermaidDiagram } from "./MermaidDiagram";
 
 const LEARNING_BLOCKS = new Set([
   "concept",
+  "callout",
   "compare",
   "steps",
   "example",
+  "formula",
   "checkpoint",
   "mistake",
+  "memory-card",
   "memory",
   "diagram",
   "source",
 ]);
+
+const BLOCK_ALIASES: Record<string, string> = {
+  memory: "memory-card",
+};
+
+const CALLOUT_VARIANTS = new Set(["key", "tip", "note", "warning", "trap"]);
+
+const BLOCK_PRESENTATION: Record<string, { label: string; icon: LucideIcon }> = {
+  concept: { label: "概念", icon: BookOpenText },
+  callout: { label: "重点", icon: BellRing },
+  compare: { label: "对比", icon: GitCompareArrows },
+  steps: { label: "步骤", icon: ListOrdered },
+  example: { label: "示例", icon: FlaskConical },
+  formula: { label: "公式", icon: Sigma },
+  checkpoint: { label: "自测", icon: CircleCheck },
+  mistake: { label: "易错", icon: TriangleAlert },
+  "memory-card": { label: "记忆", icon: Brain },
+  diagram: { label: "图解", icon: Network },
+  source: { label: "来源", icon: Link2 },
+};
+
+const CALLOUT_LABELS: Record<string, string> = {
+  key: "重点",
+  tip: "提示",
+  note: "说明",
+  warning: "警告",
+  trap: "陷阱",
+};
 
 interface DirectiveNode {
   type: string;
@@ -60,12 +111,19 @@ function remarkLearningBlocks() {
     visit(tree as never, ["containerDirective", "leafDirective"] as never, (node: DirectiveNode) => {
       const kind = node.name ?? "";
       if (!LEARNING_BLOCKS.has(kind)) return;
+      const canonicalKind = BLOCK_ALIASES[kind] ?? kind;
+      const requestedVariant = node.attributes?.type ?? "note";
+      const variant = canonicalKind === "callout" && CALLOUT_VARIANTS.has(requestedVariant)
+        ? requestedVariant
+        : "";
       node.data ??= {};
       node.data.hName = "div";
       node.data.hProperties = {
-        className: ["learning-block", `learning-block-${kind}`],
-        "data-kind": kind,
-        "data-title": node.attributes?.title ?? "",
+        className: ["learning-block", `learning-block-${canonicalKind}`],
+        dataKind: canonicalKind,
+        dataTitle: node.attributes?.title ?? "",
+        dataVariant: variant,
+        dataPrompt: node.attributes?.prompt ?? "",
       };
     });
   };
@@ -73,17 +131,24 @@ function remarkLearningBlocks() {
 
 const SANITIZE_SCHEMA = {
   ...defaultSchema,
+  tagNames: [...(defaultSchema.tagNames ?? []), "html-preview", "mermaid-diagram"],
   attributes: {
     ...defaultSchema.attributes,
     div: [
       ...(defaultSchema.attributes?.div ?? []),
-      ["className", "learning-block", /^learning-block-[a-z]+$/],
-      "data-kind",
-      "data-title",
+      ["className", "learning-block", /^learning-block-[a-z-]+$/],
+      "dataKind",
+      "dataTitle",
+      "dataVariant",
+      "dataPrompt",
     ],
     code: [...(defaultSchema.attributes?.code ?? []), ["className", /^language-[a-z0-9-]+$/]],
+    "html-preview": ["dataTitle", "dataHeight"],
+    "mermaid-diagram": ["dataTitle"],
   },
 };
+
+const MarkdownModeContext = createContext<MarkdownRenderMode>("document");
 
 /* ============================================================
  * 提示框:blockquote 首字符为 emoji
@@ -274,21 +339,76 @@ function Img({ src, alt }: ComponentProps<"img"> & ExtraProps) {
 
 function SemanticBlock({ children, className, ...props }: ComponentProps<"div"> & ExtraProps) {
   const attributes = props as Record<string, unknown>;
-  const kind = String(attributes["data-kind"] ?? "");
-  const title = String(attributes["data-title"] ?? "").trim();
+  const kind = String(attributes.dataKind ?? attributes["data-kind"] ?? "");
+  const title = String(attributes.dataTitle ?? attributes["data-title"] ?? "").trim();
+  const variant = String(attributes.dataVariant ?? attributes["data-variant"] ?? "").trim();
+  const prompt = String(attributes.dataPrompt ?? attributes["data-prompt"] ?? "").trim();
   if (!kind || !LEARNING_BLOCKS.has(kind)) {
     return <div className={className} {...props}>{children}</div>;
   }
 
+  const presentation = BLOCK_PRESENTATION[kind] ?? BLOCK_PRESENTATION.concept;
+  const Icon = presentation.icon;
+  const label = kind === "callout" ? CALLOUT_LABELS[variant] ?? presentation.label : presentation.label;
+
+  if (kind === "memory-card") {
+    return (
+      <details className={`${className ?? ""} memory-card`} data-kind={kind}>
+        <summary className="memory-card-summary">
+          <span><Icon size={15} />{presentation.label}</span>
+          <strong>{prompt || title || "点击回忆"}</strong>
+        </summary>
+        <div className="learning-block-body memory-card-answer">
+          {title && prompt && <div className="memory-card-topic">{title}</div>}
+          {children}
+        </div>
+      </details>
+    );
+  }
+
   return (
-    <section className={className} data-kind={kind}>
+    <section className={className} data-kind={kind} data-variant={variant || undefined}>
       <header className="learning-block-head">
-        <span>{kind}</span>
+        <span><Icon size={14} />{label}</span>
         {title && <strong>{title}</strong>}
       </header>
       <div className="learning-block-body">{children}</div>
     </section>
   );
+}
+
+interface HtmlPreviewElementProps extends ExtraProps {
+  children?: ReactNode;
+  dataTitle?: string;
+  dataHeight?: string;
+  "data-title"?: string;
+  "data-height"?: string;
+}
+
+function HtmlPreviewElement({ children, ...props }: HtmlPreviewElementProps) {
+  const mode = useContext(MarkdownModeContext);
+  const title = props.dataTitle ?? props["data-title"];
+  const height = props.dataHeight ?? props["data-height"];
+  return (
+    <HtmlPreview
+      source={extractText(children)}
+      title={title?.trim() || undefined}
+      height={height ?? "auto"}
+      mode={mode}
+    />
+  );
+}
+
+interface MermaidElementProps extends ExtraProps {
+  children?: ReactNode;
+  dataTitle?: string;
+  "data-title"?: string;
+}
+
+function MermaidElement({ children, ...props }: MermaidElementProps) {
+  const mode = useContext(MarkdownModeContext);
+  const title = props.dataTitle ?? props["data-title"];
+  return <MermaidDiagram source={extractText(children)} title={title?.trim() || undefined} mode={mode} />;
 }
 
 /* ============================================================
@@ -297,11 +417,12 @@ function SemanticBlock({ children, className, ...props }: ComponentProps<"div"> 
 
 /** 折叠区域:用原生 details/summary,内容递归渲染 markdown */
 function Collapsible({ title, content }: { title: string; content: string }) {
+  const mode = useContext(MarkdownModeContext);
   return (
     <details className="collapsible">
       <summary className="collapsible-summary">{title}</summary>
       <div className="collapsible-content">
-        <MarkdownRendererBase content={content} />
+        <MarkdownRendererBase content={content} mode={mode} />
       </div>
     </details>
   );
@@ -361,19 +482,30 @@ function splitSegments(content: string): Segment[] {
  * ============================================================ */
 
 /** react-markdown 的 components 配置(模块级常量,避免每次渲染创建新实例) */
-const MD_COMPONENTS: Components = {
+const MD_COMPONENTS = {
   blockquote: Blockquote,
   div: SemanticBlock,
   pre: PreWithCopy,
   img: Img,
-};
+  "html-preview": HtmlPreviewElement,
+  "mermaid-diagram": MermaidElement,
+} as Components;
 
 /** 单个 markdown 块渲染 */
 function MarkdownBlock({ content }: { content: string }) {
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm, remarkMath, remarkDirective, remarkLearningBlocks]}
+      remarkPlugins={[
+        remarkGfm,
+        remarkMath,
+        remarkDirective,
+        remarkLearningBlocks,
+        remarkHtmlPreviewMeta,
+        remarkMermaidMeta,
+      ]}
       rehypePlugins={[
+        rehypeHtmlPreview,
+        rehypeMermaid,
         rehypeRaw,
         [rehypeSanitize, SANITIZE_SCHEMA],
         rehypeKatex,
@@ -387,21 +519,28 @@ function MarkdownBlock({ content }: { content: string }) {
 }
 
 /** MarkdownRenderer 主实现(内部递归用) */
-function MarkdownRendererBase({ content }: { content: string }) {
+interface MarkdownRendererProps {
+  content: string;
+  mode?: MarkdownRenderMode;
+}
+
+function MarkdownRendererBase({ content, mode = "document" }: MarkdownRendererProps) {
   // 预处理 PDF 语法
   const preprocessed = useMemo(() => preprocessPdf(content), [content]);
   // 按折叠区域拆段
   const segments = useMemo(() => splitSegments(preprocessed), [preprocessed]);
   return (
-    <div className="md-body">
-      {segments.map((seg, i) =>
-        seg.type === "collapse" ? (
-          <Collapsible key={i} title={seg.title} content={seg.content} />
-        ) : (
-          <MarkdownBlock key={i} content={seg.content} />
-        )
-      )}
-    </div>
+    <MarkdownModeContext.Provider value={mode}>
+      <div className="md-body">
+        {segments.map((seg, i) =>
+          seg.type === "collapse" ? (
+            <Collapsible key={i} title={seg.title} content={seg.content} />
+          ) : (
+            <MarkdownBlock key={i} content={seg.content} />
+          )
+        )}
+      </div>
+    </MarkdownModeContext.Provider>
   );
 }
 

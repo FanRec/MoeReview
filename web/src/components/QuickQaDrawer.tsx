@@ -418,7 +418,12 @@ export function QuickQaDrawer({
                     <span>{message.role === "user" ? "问题" : "回答"}</span>
                     {message.role === "assistant" ? (
                       <div className="qa-answer-content">
-                        {message.content ? <MarkdownRenderer content={message.content} /> : <p>正在梳理...</p>}
+                        {message.content ? (
+                          <MarkdownRenderer
+                            content={message.content}
+                            mode={message.streaming ? "streaming" : "document"}
+                          />
+                        ) : <p>正在梳理...</p>}
                         {message.streaming && <i className="qa-cursor" aria-label="正在生成" />}
                       </div>
                     ) : <p>{message.content}</p>}

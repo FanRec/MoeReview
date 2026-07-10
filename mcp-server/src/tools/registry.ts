@@ -5,7 +5,7 @@ import { executionTools } from "./execution.js";
 import { controlTools } from "./control.js";
 
 export const TOOL_DESCRIPTIONS: Record<string, string> = {
-  show_card: "Append a durable knowledge page to the bound MoeReview session when the content is worth revisiting.",
+  show_card: "Append a durable extended-Markdown knowledge page. Content may use semantic directives, KaTeX, Mermaid, and isolated HTML/CSS/JavaScript previews when they improve learning.",
   clear_board: "Append a new-stage marker to the bound MoeReview session.",
   show_quiz: "Render quiz questions to the bound MoeReview session.",
   show_result: "Render structured quiz results to the bound MoeReview session. Each item must include correct, verdict, or score/maxScore.",
@@ -16,8 +16,8 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
   set_session_title: "Rename the bound MoeReview session.",
   show_toast: "Show a lightweight toast notification.",
   set_guidance_panel: "Update the session side guidance panel for transient status, brief suggestions, or next steps without appending a learning page.",
-  create_pages: "Append multiple durable Markdown learning pages. Each page content must be a plain Markdown string, not JSON or an object.",
-  update_workspace: "Batch non-quiz page, guidance, progress, toast, and dashboard updates. Page content must be plain Markdown strings, not JSON wrappers.",
+  create_pages: "Append multiple durable extended-Markdown learning pages. Content must be plain strings and may use semantic directives, KaTeX, Mermaid, or isolated HTML previews.",
+  update_workspace: "Batch non-quiz page, guidance, progress, toast, and dashboard updates. Page content must be plain extended-Markdown strings, never JSON wrappers.",
   wait_for_response: "Wait for user events from the bound session only. Single calls are clamped to 280 seconds; if timed out and live input is still needed, call again.",
   ask_choice: "Ask the user to choose an option in the bound session. Single waits are clamped to 280 seconds; repeat if the user still needs time.",
   get_wrong_answers: "Read wrong answers from the bound session.",

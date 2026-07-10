@@ -1,6 +1,6 @@
 ---
 name: moereview-agent
-description: Use for any MoeReview-backed study, review, tutoring, quiz, grading, or learning-workspace session, especially when the user wants to reduce switching back to Agent chat. Route substantive learning output through MoeReview Hub/MCP tools, and follow the correct interface contract for sessions, pages, side guidance, pending messages, standby/waiting, quizzes, results, and connection state. This skill constrains only MoeReview tool usage and UI semantics; it must not impose teaching method, pacing, tone, curriculum strategy, or learning philosophy, which should come from the user, the base model, or other installed teaching skills.
+description: Use for any MoeReview-backed study, review, tutoring, quiz, grading, or learning-workspace session, especially when the user wants substantive learning output rendered through MoeReview Hub/MCP. Follow session, page, guidance, waiting, quiz, result, and connection contracts; author cognitively structured extended Markdown with semantic blocks, KaTeX, Mermaid, or isolated HTML previews when useful. Constrain interface correctness and presentation choices without imposing a fixed teaching method, pacing, tone, or curriculum.
 ---
 
 # MoeReview Agent
@@ -24,6 +24,7 @@ Use MoeReview as the primary learning workspace interface, not as a teaching-met
 13. Use `correct_result` or `supersede_page` only with a concrete reason when previously published durable content is materially wrong.
 14. Do not write low-value chatter into pages. Keep acknowledgements, "I am working on it", and brief navigation hints out of the learning timeline.
 15. If Hub or connection state is unhealthy, report it plainly and do not pretend the browser was updated.
+16. Before authoring substantive pages, read `references/content-authoring.md` and choose the smallest format that improves understanding or recall.
 
 ## Standard Turn Pattern
 
@@ -51,6 +52,7 @@ Use this as an interface pattern, not as a teaching strategy:
 - Read `references/session-and-connection.md` when session routing, Hub state, or Agent status matters.
 - Read `references/standby-workflow.md` before relying on frontend messages or waiting for user input.
 - Read `references/page-authoring-rules.md` before creating multiple pages or deciding whether content deserves a page.
+- Read `references/content-authoring.md` before writing durable explanations, summaries, visualizations, formulas, memory cards, or other rich page content.
 - Read `references/optional-ui-surfaces.md` when deciding between pages, side guidance, toast, progress, and dashboard widgets.
 
 ## Non-Goals

@@ -21,7 +21,7 @@ function cardContent(page: LearningPage): string {
 
 function ReviewPageBody({ page }: { page: LearningPage }) {
   if (page.kind === "card") {
-    return <MarkdownRenderer content={cardContent(page)} />;
+    return <MarkdownRenderer content={cardContent(page)} mode="review" />;
   }
 
   if (page.kind === "quiz") {
@@ -40,7 +40,7 @@ function ReviewPageBody({ page }: { page: LearningPage }) {
   }
 
   if (typeof page.content === "string") {
-    return <MarkdownRenderer content={page.content} />;
+    return <MarkdownRenderer content={page.content} mode="review" />;
   }
 
   return <p>{page.summary || "阶段节点"}</p>;

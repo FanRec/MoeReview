@@ -480,6 +480,54 @@ void P(semaphore *s) {
 
 支持的 emoji 前缀：💡（提示/技巧）、⚠️（警告/易错）、📌（考点/重点）、❌（错误示范）。
 
+### 语义学习块
+
+使用 remark-directive 容器表达内容的学习作用。支持 `callout`、`compare`、`steps`、`formula`、`memory-card`、`concept`、`example`、`checkpoint`、`mistake` 和 `source`。
+
+```markdown
+:::callout{type="trap" title="常见陷阱"}
+不要把相关性直接解释为因果关系。
+:::
+
+:::steps{title="求解流程"}
+1. 明确已知量
+2. 选择公式
+3. 代入并检查单位
+:::
+```
+
+`memory-card` 使用 `prompt` 属性作为回忆提示，正文答案默认折叠。旧 `memory` 和 `diagram` 指令继续兼容。
+
+### Mermaid 图表
+
+标准 Mermaid fence 用于流程、时序、状态、层级和关系图，并随应用深浅主题重新渲染。
+
+````markdown
+```mermaid title="TCP 三次握手"
+sequenceDiagram
+  participant C as 客户端
+  participant S as 服务端
+  C->>S: SYN
+  S-->>C: SYN + ACK
+  C->>S: ACK
+```
+````
+
+### HTML 交互预览
+
+`html-preview` fence 在 `sandbox="allow-scripts"` 的隔离 iframe 中运行完整 HTML、CSS 和 JavaScript，用于 Mermaid 无法表达的自定义布局、动画、模拟器和交互工具。
+
+````markdown
+```html-preview title="交互演示" height="auto"
+<!doctype html>
+<html>
+<style>/* responsive CSS */</style>
+<body>...</body>
+<script>/* interaction */</script>
+</html>
+```
+````
+
 ## 6. 做题体验
 
 ### 6.1 题目类型

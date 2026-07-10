@@ -105,6 +105,7 @@ Hard rules:
 - Put the page title only in `pages[].title`.
 - Keep short answers in `guidance`, not pages.
 - Do not use `update_workspace` for quizzes or grading; use `show_quiz` and `show_result`.
+- Durable Markdown pages may include semantic directives, KaTeX, Mermaid, and isolated `html-preview` fences. Follow `references/content-authoring.md` from the main skill.
 
 ### `create_pages`
 
@@ -130,12 +131,15 @@ Hard rules:
 - `content` must be a plain Markdown string.
 - Do not use objects, arrays, quiz payloads, result payloads, or JSON wrappers in `content`.
 - Do not use `create_pages` for quizzes or grading results.
+- `content` may contain supported extended-Markdown blocks; the overall value is still one plain Markdown string.
 
 ### `show_card`
 
 Append one durable knowledge page.
 
 Use for one focused concept or explanation. The `content` argument must be Markdown text, not a JSON wrapper.
+
+Use semantic directives, KaTeX, Mermaid, or isolated HTML previews according to the content-authoring reference. Keep the complete page body in one Markdown string.
 
 ### `show_quiz`
 

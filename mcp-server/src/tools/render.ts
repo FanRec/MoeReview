@@ -100,7 +100,7 @@ const workspacePageSchema = z.object({
   title: z.string(),
   summary: z.string().optional(),
   kind: z.enum(["card", "mixed", "system"]).optional(),
-  content: z.string().describe("Markdown body only. Do not pass a JSON object or a stringified {title, content} wrapper."),
+  content: z.string().describe("Extended Markdown body only. Supports semantic directives (callout, compare, steps, formula, memory-card, concept, example, checkpoint, mistake, source), KaTeX, Mermaid, and isolated html-preview fences. Do not pass a JSON object or a stringified {title, content} wrapper."),
 });
 
 const progressSchema = z.object({
@@ -193,7 +193,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   show_card: {
     schema: z.object({
       title: z.string().describe("Card title shown in the header."),
-      content: z.string().describe("Extended Markdown body of the card."),
+      content: z.string().describe("Extended Markdown card body. Choose ordinary Markdown first; use semantic directives, KaTeX, Mermaid, or an isolated html-preview only when they materially improve understanding or recall."),
     }),
     handler: async (args) => {
       assertMarkdownBody(args.content, "show_card");
@@ -353,7 +353,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
             title: z.string(),
             summary: z.string().optional(),
             kind: z.enum(["card", "mixed", "system"]).optional(),
-            content: z.string().describe("Markdown body only. Do not pass JSON, objects, quiz payloads, or result payloads."),
+            content: z.string().describe("Extended Markdown body only. Supports semantic directives, KaTeX, Mermaid, and isolated html-preview fences. Do not pass JSON, objects, quiz payloads, or result payloads."),
           }),
         )
         .min(1)
@@ -383,7 +383,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
 
   update_workspace: {
     schema: z.object({
-      pages: z.array(workspacePageSchema).optional().describe("Optional durable non-quiz pages to append. Every page content must be plain Markdown text, never JSON or an object."),
+      pages: z.array(workspacePageSchema).optional().describe("Optional durable non-quiz pages. Content is plain extended Markdown with optional semantic blocks, KaTeX, Mermaid, or isolated HTML previews, never JSON or an object."),
       guidance: guidanceSchema.optional().describe("Optional side guidance update."),
       progress: progressSchema.optional().describe("Optional transient progress update."),
       toast: toastSchema.optional().describe("Optional toast notification."),

@@ -1,4 +1,4 @@
 interface:
   display_name: "MoeReview Agent"
-  short_description: "Route study work through MoeReview Web UI, not Agent chat."
-  default_prompt: "Use $moereview-agent. Treat MoeReview as the primary study workspace: bind or claim the session, read pending messages/snapshots, render substantive explanations, quizzes, grading, corrections, and plans into MoeReview pages/results/guidance, and keep Agent-chat replies minimal unless MoeReview is unavailable."
+  short_description: "Create structured learning experiences in MoeReview."
+  default_prompt: "Use $moereview-agent to route this study task through MoeReview and present the material with the clearest appropriate Markdown, semantic blocks, formulas, diagrams, or interactive previews."

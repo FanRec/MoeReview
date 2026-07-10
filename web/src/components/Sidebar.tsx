@@ -142,7 +142,7 @@ export function Sidebar({ sendEvent }: SidebarProps) {
                     <strong>{guidance.title?.trim() || "Agent guidance"}</strong>
                   </div>
                   <div className="guidance-panel-body">
-                    <MarkdownRenderer content={guidance.content} />
+                    <MarkdownRenderer content={guidance.content} mode="compact" />
                   </div>
                   {guidance.nextActions && guidance.nextActions.length > 0 && (
                     <ul className="guidance-actions">
