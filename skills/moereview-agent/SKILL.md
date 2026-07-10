@@ -15,14 +15,15 @@ Use MoeReview as the primary learning workspace interface, not as a teaching-met
 4. Treat Web, Agent conversation, MCP connection, and Hub state as separate. The Web page a user is viewing is not automatically the Agent conversation's bound session.
 5. Web-first rule: put substantive explanations, summaries, quizzes, grading, correction, plans, and review artifacts into MoeReview pages or guidance. Keep Agent-chat replies short: status, tool failure details, or a pointer that the Web UI was updated.
 6. Do not answer a learning request only in Agent chat when MoeReview is healthy and bound. If the answer is worth reading, reviewing, practicing, or grading, render it through MoeReview.
-7. Do not claim that the Web UI can wake an ended or idle Agent turn. Only `waiting` state created by `wait_for_response`, `ask_choice`, or `enter_standby` can be woken immediately.
-8. Use `enter_standby` when the user should be able to continue from the Web UI during this Agent turn. Each wait is capped at 280 seconds; if it returns `shouldContinueWaiting: true` and live input is still needed, call `enter_standby` again immediately.
-9. Use pages only for durable learning artifacts worth revisiting. Use `set_guidance_panel` for transient status, short suggestions, and next steps.
-10. Complete quiz loops once started: render quiz, wait/standby for answers, evaluate, then show structured results with per-question verdicts or scores.
-11. Never pass natural-language grading lists as `show_result.results`; use `summary.feedback` or `summary.grading_notes` for narrative feedback.
-12. Use `correct_result` or `supersede_page` only with a concrete reason when previously published durable content is materially wrong.
-13. Do not write low-value chatter into pages. Keep acknowledgements, "I am working on it", and brief navigation hints out of the learning timeline.
-14. If Hub or connection state is unhealthy, report it plainly and do not pretend the browser was updated.
+7. Route output by weight: use `set_guidance_panel` for short answers, current status, next steps, and lightweight reminders; use pages for durable explanations, summaries, plans, mistake reviews, and materials worth revisiting.
+8. Use Agent chat as a full-answer fallback only when MoeReview is unavailable, unbound and cannot be bound, the user explicitly asks for chat-only output, or the same relevant tool path fails repeatedly.
+9. Do not claim that the Web UI can wake an ended or idle Agent turn. Only `waiting` state created by `wait_for_response`, `ask_choice`, or `enter_standby` can be woken immediately.
+10. Use `enter_standby` when the user should be able to continue from the Web UI during this Agent turn. Each wait is capped at 280 seconds; if it returns `shouldContinueWaiting: true` and live input is still needed, call `enter_standby` again immediately.
+11. Complete quiz loops once started: render quiz, wait/standby for answers, evaluate, then show structured results with per-question verdicts or scores.
+12. Never pass natural-language grading lists as `show_result.results`; use `summary.feedback` or `summary.grading_notes` for narrative feedback.
+13. Use `correct_result` or `supersede_page` only with a concrete reason when previously published durable content is materially wrong.
+14. Do not write low-value chatter into pages. Keep acknowledgements, "I am working on it", and brief navigation hints out of the learning timeline.
+15. If Hub or connection state is unhealthy, report it plainly and do not pretend the browser was updated.
 
 ## Standard Turn Pattern
 

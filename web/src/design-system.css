@@ -372,7 +372,9 @@ button {
 .topbar-home-btn { width: 30px; height: 30px; color: var(--ink-3); background: transparent; border: 0; border-radius: 6px; }
 .topbar-home-btn:hover { color: var(--ink); background: var(--surface-2); }
 .session-switcher { min-width: 0; max-width: min(44vw, 520px); }
-.session-title-select { max-width: min(44vw, 520px); color: var(--ink); font-size: 14px; font-weight: 650; background: transparent; border: 0; }
+.session-title-button { max-width: min(44vw, 520px); color: var(--ink); background: transparent; border-color: transparent; }
+.session-title-text { font-size: 14px; font-weight: 650; }
+.session-menu { background: var(--paper); border-color: var(--line); box-shadow: var(--shadow-2); }
 .status { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 11px; white-space: nowrap; }
 .status .dot { width: 5px; height: 5px; display: block; background: currentColor; border-radius: 50%; }
 .status.connected { color: var(--green); }

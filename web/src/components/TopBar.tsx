@@ -1,28 +1,15 @@
-/**
- * 顶部栏:连接状态指示器 + 会话标题 + 学习计时器。
- *
- * 状态指示器:
- * - connecting → "连接中..."(灰色脉冲圆点)
- * - connected + agentThinking=false → "已连接"(绿色圆点)
- * - connected + agentThinking=true → "Agent 正在思考..."(蓝色脉冲圆点)
- * - disconnected → "未连接"(红色圆点)
- *
- * 学习计时器:纯前端,显示 mm:ss,支持开始/暂停/重置,
- * 状态持久化到 localStorage(刷新不丢失)。
- */
 import { useEffect, useRef, useState } from "react";
-import { useExamForgeStore } from "../store";
+import { ChevronDown, Focus, Home, Maximize2, Moon, Pause, Play, RotateCcw, Sun } from "lucide-react";
 import { useTheme } from "../hooks/useTheme";
-import { Focus, Home, Maximize2, Moon, Pause, Play, RotateCcw, Sun } from "lucide-react";
-import { useWorkspaceStore } from "../workspaceStore";
+import { useExamForgeStore } from "../store";
 import type { ClientEvent } from "../types";
+import { useWorkspaceStore } from "../workspaceStore";
 
-/** 把秒数格式化为 mm:ss */
 function formatTime(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+  const safeSeconds = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(safeSeconds / 60);
+  const rest = safeSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
 }
 
 interface StatusMeta {
@@ -33,11 +20,8 @@ interface StatusMeta {
 const TIMER_STORAGE_KEY = "examforge-study-timer";
 
 interface TimerState {
-  /** 是否在计时 */
   running: boolean;
-  /** 之前累计的秒数(不含当前运行段) */
   accumulated: number;
-  /** 当前运行段开始时间戳(ms),running=false 时为 null */
   startTime: number | null;
 }
 
@@ -57,55 +41,41 @@ function loadTimerState(): TimerState {
   }
 }
 
-/** 学习计时器:开始/暂停 + 重置,持久化到 localStorage */
 function StudyTimer() {
   const initial = useRef<TimerState>(loadTimerState());
   const [running, setRunning] = useState(initial.current.running);
   const [accumulated, setAccumulated] = useState(initial.current.accumulated);
-  const [startTime, setStartTime] = useState<number | null>(
-    initial.current.startTime,
-  );
-  // 用于触发每秒重渲染
+  const [startTime, setStartTime] = useState<number | null>(initial.current.startTime);
   const [, setTick] = useState(0);
 
-  // 每秒触发一次重渲染(运行时)
   useEffect(() => {
-    if (!running) return;
+    if (!running) return undefined;
     const id = setInterval(() => setTick((n) => n + 1), 1000);
     return () => clearInterval(id);
   }, [running]);
 
-  // 持久化
   useEffect(() => {
-    const state: TimerState = { running, accumulated, startTime };
-    window.localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify({ running, accumulated, startTime }));
   }, [running, accumulated, startTime]);
 
-  const elapsed =
-    accumulated + (running && startTime ? (Date.now() - startTime) / 1000 : 0);
+  const elapsed = accumulated + (running && startTime ? (Date.now() - startTime) / 1000 : 0);
 
-  /** 开始 / 暂停 */
-  const toggle = () => {
+  function toggle(): void {
     if (running) {
-      // 暂停:把当前运行段累加到 accumulated
-      if (startTime !== null) {
-        setAccumulated((a) => a + (Date.now() - startTime) / 1000);
-      }
+      if (startTime !== null) setAccumulated((value) => value + (Date.now() - startTime) / 1000);
       setStartTime(null);
       setRunning(false);
-    } else {
-      // 开始
-      setStartTime(Date.now());
-      setRunning(true);
+      return;
     }
-  };
+    setStartTime(Date.now());
+    setRunning(true);
+  }
 
-  /** 重置 */
-  const reset = () => {
+  function reset(): void {
     setRunning(false);
     setStartTime(null);
     setAccumulated(0);
-  };
+  }
 
   return (
     <span className="study-timer" title="学习时长">
@@ -149,8 +119,30 @@ export function TopBar({ sendEvent }: TopBarProps) {
   const returnToWelcome = useExamForgeStore((s) => s.returnToWelcome);
   const closeQa = useWorkspaceStore((s) => s.closeQa);
   const { resolvedTheme, toggleTheme } = useTheme();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const switcherRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+
+    function handlePointerDown(event: PointerEvent): void {
+      if (!switcherRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    }
+
+    function handleKeyDown(event: KeyboardEvent): void {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
 
   function handleSessionSelect(sessionId: string): void {
+    setMenuOpen(false);
     if (!sessionId) {
       returnToWelcome();
       return;
@@ -158,7 +150,6 @@ export function TopBar({ sendEvent }: TopBarProps) {
     sendEvent({ event: "open_session", sessionId });
   }
 
-  // 连接状态优先于 agentThinking:connecting/disconnected 时显示连接状态
   const agentStatus = currentSession?.agentConnection?.status ?? "offline";
   const status: StatusMeta =
     connectionStatus === "connecting"
@@ -187,22 +178,57 @@ export function TopBar({ sendEvent }: TopBarProps) {
         >
           <Home size={15} />
         </button>
-        <label className="session-switcher" title={sessionTitle || "MoeReview"}>
-          <span className="sr-only">切换会话</span>
-          <select
-            className="session-title-select"
-            value={currentSessionId}
-            onChange={(event) => handleSessionSelect(event.target.value)}
-            aria-label="切换会话"
+        <div className="session-switcher" ref={switcherRef}>
+          <button
+            type="button"
+            className="session-title-button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-haspopup="listbox"
+            aria-expanded={menuOpen}
+            title={sessionTitle || "MoeReview"}
           >
-            <option value="">MoeReview</option>
-            {sessions.map((session) => (
-              <option key={session.id} value={session.id}>
-                {session.title?.trim() || "未命名会话"}
-              </option>
-            ))}
-          </select>
-        </label>
+            <span className="session-title-text">{sessionTitle || "MoeReview"}</span>
+            <ChevronDown className="session-title-chevron" size={14} aria-hidden="true" />
+          </button>
+          {menuOpen && (
+            <div className="session-menu" role="listbox" aria-label="切换会话">
+              <button
+                type="button"
+                className={`session-menu-item${!currentSessionId ? " active" : ""}`}
+                onClick={() => handleSessionSelect("")}
+                role="option"
+                aria-selected={!currentSessionId}
+              >
+                <span className="session-menu-title">MoeReview</span>
+                <span className="session-menu-meta">欢迎页</span>
+              </button>
+              {sessions.map((session) => {
+                const active = session.id === currentSessionId;
+                const title = session.title?.trim() || "未命名会话";
+                const statusText = session.agentConnection?.status === "working"
+                  ? "生成中"
+                  : session.agentConnection?.status === "waiting"
+                    ? "等待回复"
+                    : session.agentConnection?.status === "idle"
+                      ? "Agent 在线"
+                      : "历史会话";
+                return (
+                  <button
+                    type="button"
+                    className={`session-menu-item${active ? " active" : ""}`}
+                    key={session.id}
+                    onClick={() => handleSessionSelect(session.id)}
+                    role="option"
+                    aria-selected={active}
+                  >
+                    <span className="session-menu-title">{title}</span>
+                    <span className="session-menu-meta">{statusText}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
         <span className={status.className}>
           <i className="dot" aria-hidden="true" />
           {status.text}
