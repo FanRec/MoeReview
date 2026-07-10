@@ -13,6 +13,7 @@ import { useExamForgeStore } from "../store";
 import type { ClientEvent, ServerMessage, ToastType } from "../types";
 
 const WS_URL = "ws://localhost:3456/ws";
+const PAGES_URL = "http://localhost:3456/api/pages";
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 5000;
 
@@ -107,6 +108,38 @@ export function useExamForge() {
         ws.close();
       }
       wsRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+
+    async function syncPages(): Promise<void> {
+      try {
+        const response = await fetch(PAGES_URL, { cache: "no-store" });
+        if (!response.ok) return;
+        const data = (await response.json()) as Pick<Extract<ServerMessage, { tool: "pages_update" }>, "pages">;
+        if (disposed || !Array.isArray(data.pages)) return;
+
+        const currentPages = useExamForgeStore.getState().pages;
+        const newestLocal = currentPages[currentPages.length - 1]?.id;
+        const newestRemote = data.pages[data.pages.length - 1]?.id;
+        if (currentPages.length === data.pages.length && newestLocal === newestRemote) return;
+
+        useExamForgeStore.getState().dispatch({ tool: "pages_update", pages: data.pages });
+      } catch {
+        // WebSocket 仍是主通道;轮询失败时保持当前 UI,等待下次。
+      }
+    }
+
+    void syncPages();
+    const timer = setInterval(() => {
+      void syncPages();
+    }, 1000);
+
+    return () => {
+      disposed = true;
+      clearInterval(timer);
     };
   }, []);
 

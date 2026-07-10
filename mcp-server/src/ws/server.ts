@@ -225,7 +225,7 @@ async function handleWsMessage(raw: string): Promise<void> {
       // Agent 下次 wait_for_response 能拿到这个信号,知道用户切了科目,自己决定是否换思路。
       // 这符合"不干预 Agent 决策"哲学——通知而非替它切换。
       if (target) {
-        pushEvent({
+        await pushEvent({
           event: "session_switch",
           to_id: newId,
           to_title: target.title,
@@ -259,7 +259,7 @@ async function handleWsMessage(raw: string): Promise<void> {
 
   // 其他事件(quiz_answer / message / feedback / quiz_action 等)推入队列供 Agent 消费
   if (parsed.event) {
-    pushEvent(parsed as Record<string, unknown> & { event: string });
+    await pushEvent(parsed as Record<string, unknown> & { event: string });
   }
 }
 
@@ -296,6 +296,22 @@ function handleHttp(req: http.IncomingMessage, res: http.ServerResponse): void {
   if (safePath === "/__health" || safePath === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ ok: true, port: PORT }));
+    return;
+  }
+
+  if (safePath === "/api/pages") {
+    void readData<unknown[]>("pages.json")
+      .then((pages) => {
+        res.writeHead(200, {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+        });
+        res.end(JSON.stringify({ pages }));
+      })
+      .catch((err) => {
+        res.writeHead(500, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: err instanceof Error ? err.message : "failed" }));
+      });
     return;
   }
 

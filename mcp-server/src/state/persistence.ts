@@ -15,6 +15,7 @@
  *       card_cache.json      已展示的知识卡片缓存(用于本地匹配)
  *       pages.json           追加式学习分页时间线
  *       activity_log.json    纯前端交互日志(翻页/查看答案等,默认不唤醒 Agent)
+ *       message_queue.json   跨进程用户事件队列(Web 进程写,Agent 进程读)
  *
  * 所有写操作用原子写:先写临时文件再 rename,避免半写状态。
  * 读取文件不存在时返回默认值(空数组或空对象),不抛错。
@@ -42,6 +43,7 @@ const SESSION_FILES: Record<string, unknown> = {
   "card_cache.json": [],
   "pages.json": [],
   "activity_log.json": [],
+  "message_queue.json": [],
 };
 
 /** 全局配置默认值。 */
@@ -113,6 +115,9 @@ export interface ActivityLogItem {
   payload?: unknown;
   timestamp: number;
 }
+
+/** 跨进程消息队列条目。 */
+export type QueuedUserEvent = Record<string, unknown> & { event: string };
 
 /**
  * 返回当前会话级数据文件的完整路径。
@@ -248,6 +253,21 @@ export async function appendActivityLog(
   list.push(next);
   await writeData("activity_log.json", list);
   return next;
+}
+
+/** 追加一条用户事件到跨进程队列。 */
+export async function appendQueuedEvent(event: QueuedUserEvent): Promise<void> {
+  const list = await readData<QueuedUserEvent[]>("message_queue.json");
+  list.push(event);
+  await writeData("message_queue.json", list);
+}
+
+/** 读取并清空跨进程队列。 */
+export async function drainQueuedEvents(): Promise<QueuedUserEvent[]> {
+  const list = await readData<QueuedUserEvent[]>("message_queue.json");
+  if (list.length === 0) return [];
+  await writeData("message_queue.json", []);
+  return list;
 }
 
 /**
