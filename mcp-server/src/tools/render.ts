@@ -17,12 +17,13 @@ import {
   appendHistory,
   appendLearningPage,
   persistWrongAnswersFromResult,
+  writeData,
   type LearningPage,
 } from "../state/persistence.js";
 import {
-  updateCurrentSessionTitle,
+  updateSessionTitle,
   listSessions,
-  getCurrentSessionId,
+  getActiveSessionId,
 } from "../state/sessions.js";
 import type { ToolHandler } from "./types.js";
 
@@ -219,11 +220,12 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
       // 同步内存标题(保持 store.ts 内部状态一致)
       setSessionTitle(args.title);
       // 更新当前会话的 meta.json title 字段
-      await updateCurrentSessionTitle(args.title);
+      const sessionId = getActiveSessionId();
+      await updateSessionTitle(sessionId, args.title);
       broadcast({ tool: "set_session_title", title: args.title });
       // 推送 sessions_update 刷新前端侧边栏
       const sessions = await listSessions();
-      broadcast({ tool: "sessions_update", sessions, currentId: getCurrentSessionId() });
+      broadcast({ tool: "sessions_update", sessions, currentId: sessionId });
       return { ok: true };
     },
   },
@@ -254,6 +256,33 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
         delivered: diag.clientConnected && diag.readyState === 1,
         diagnostics: diag,
       };
+    },
+  },
+
+  set_guidance_panel: {
+    schema: z.object({
+      title: z.string().optional().describe("Short heading for the side guidance panel."),
+      content: z.string().describe("Transient guidance, status, or next-step text. Markdown is allowed."),
+      tone: z
+        .enum(["info", "tip", "warning", "next_step"])
+        .optional()
+        .describe("Visual tone. Defaults to info."),
+      nextActions: z.array(z.string()).optional().describe("Optional short next actions for the learner."),
+      persist: z.boolean().optional().describe("Persist as the latest session guidance. Defaults to true."),
+    }),
+    handler: async (args) => {
+      const guidance = {
+        title: args.title ?? "Agent guidance",
+        content: args.content,
+        tone: args.tone ?? "info",
+        nextActions: args.nextActions ?? [],
+        updatedAt: Date.now(),
+      };
+      if (args.persist !== false) {
+        await writeData("guidance.json", guidance);
+      }
+      broadcast({ tool: "guidance_update", guidance });
+      return { ok: true, guidance };
     },
   },
 };

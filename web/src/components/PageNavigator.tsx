@@ -1,7 +1,16 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, ListTree, Radio, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ListTree,
+  PanelsTopLeft,
+  Radio,
+  Rows3,
+  X,
+} from "lucide-react";
 import { useExamForgeStore } from "../store";
 import type { ClientEvent } from "../types";
+import { useWorkspaceStore } from "../workspaceStore";
 
 interface PageNavigatorProps {
   sendEvent: (event: ClientEvent) => void;
@@ -16,19 +25,24 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 export function PageNavigator({ sendEvent }: PageNavigatorProps) {
-  const pages = useExamForgeStore((s) => s.pages);
-  const currentPageIndex = useExamForgeStore((s) => s.currentPageIndex);
-  const goToPage = useExamForgeStore((s) => s.goToPage);
+  const pages = useExamForgeStore((state) => state.pages);
+  const currentPageIndex = useExamForgeStore((state) => state.currentPageIndex);
+  const goToPage = useExamForgeStore((state) => state.goToPage);
+  const readingMode = useWorkspaceStore((state) => state.readingMode);
+  const setReadingMode = useWorkspaceStore((state) => state.setReadingMode);
   const [open, setOpen] = useState(false);
   const current = pages[currentPageIndex] ?? null;
-  const orderedPages = useMemo(() => pages.slice().sort((a, b) => a.index - b.index), [pages]);
+  const orderedPages = useMemo(
+    () => pages.slice().sort((a, b) => a.index - b.index),
+    [pages],
+  );
 
   if (!current || pages.length === 0) return null;
 
-  const navigate = (index: number) => {
-    const target = pages[index];
+  const navigate = (arrayIndex: number) => {
+    const target = pages[arrayIndex];
     if (!target) return;
-    goToPage(index);
+    goToPage(arrayIndex);
     setOpen(false);
     sendEvent({
       event: "activity_log",
@@ -44,45 +58,80 @@ export function PageNavigator({ sendEvent }: PageNavigatorProps) {
 
   return (
     <>
-      <div className="learning-trail">
-        <button type="button" className="trail-index" onClick={() => setOpen(true)} aria-label="打开学习轨迹" title="学习轨迹">
-          <ListTree size={16} />
+      <nav className="learning-margin" aria-label="页边学习脉络">
+        <button
+          type="button"
+          className="margin-summary"
+          onClick={() => setOpen(true)}
+          aria-label="打开学习脉络"
+          title="学习脉络"
+        >
+          <ListTree size={17} />
           <span>{currentPageIndex + 1}</span>
           <i>/</i>
           <span>{pages.length}</span>
         </button>
-        <div className="trail-progress" aria-hidden="true">
+
+        <div className="margin-track" aria-hidden="true">
           <span style={{ height: `${progress}%` }} />
         </div>
-        <div className="trail-copy">
-          <span>{KIND_LABELS[current.kind] ?? "学习"}</span>
-          <strong>{current.title}</strong>
+
+        <div className="margin-nodes">
+          {orderedPages.map((page) => {
+            const arrayIndex = pages.findIndex((item) => item.id === page.id);
+            const active = page.id === current.id;
+            return (
+              <button
+                type="button"
+                key={page.id}
+                className={`margin-node margin-node-${page.kind}${active ? " active" : ""}`}
+                onClick={() => navigate(arrayIndex)}
+                aria-label={`${KIND_LABELS[page.kind] ?? "学习页"}：${page.title}`}
+                aria-current={active ? "page" : undefined}
+                title={page.title}
+              >
+                <span>{active ? <Radio size={11} /> : page.index + 1}</span>
+              </button>
+            );
+          })}
         </div>
-        <div className="trail-actions">
+
+        <div className="margin-actions">
           <button type="button" onClick={() => navigate(currentPageIndex - 1)} disabled={!canPrev} aria-label="上一学习页" title="上一学习页">
-            <ArrowLeft size={17} />
+            <ArrowUp size={17} />
           </button>
           <button type="button" onClick={() => navigate(currentPageIndex + 1)} disabled={!canNext} aria-label="下一学习页" title="下一学习页">
-            <ArrowRight size={17} />
+            <ArrowDown size={17} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setReadingMode(readingMode === "focus" ? "review" : "focus")}
+            aria-label={readingMode === "focus" ? "切换到连续回顾" : "切换到分页专注"}
+            title={readingMode === "focus" ? "连续回顾" : "分页专注"}
+          >
+            {readingMode === "focus" ? <Rows3 size={17} /> : <PanelsTopLeft size={17} />}
           </button>
         </div>
-      </div>
+      </nav>
 
       {open && (
         <div className="trail-overlay" role="presentation" onClick={() => setOpen(false)}>
-          <section className="trail-drawer" role="dialog" aria-modal="true" aria-label="学习轨迹" onClick={(event) => event.stopPropagation()}>
+          <section className="trail-drawer" role="dialog" aria-modal="true" aria-label="学习脉络" onClick={(event) => event.stopPropagation()}>
             <header className="trail-drawer-head">
               <div>
-                <span>学习轨迹</span>
-                <h2>沿着思路继续</h2>
+                <span>学习脉络</span>
+                <h2>沿着理解继续</h2>
               </div>
-              <button type="button" onClick={() => setOpen(false)} aria-label="关闭学习轨迹"><X size={18} /></button>
+              <button type="button" onClick={() => setOpen(false)} aria-label="关闭学习脉络">
+                <X size={18} />
+              </button>
             </header>
             <div className="trail-list">
               {orderedPages.map((page) => {
-                const active = page.index === currentPageIndex;
+                const arrayIndex = pages.findIndex((item) => item.id === page.id);
+                const active = page.id === current.id;
                 return (
-                  <button type="button" key={page.id} className={`trail-item${active ? " active" : ""}`} onClick={() => navigate(page.index)}>
+                  <button type="button" key={page.id} className={`trail-item${active ? " active" : ""}`} onClick={() => navigate(arrayIndex)}>
                     <span className="trail-node">{active ? <Radio size={14} /> : page.index + 1}</span>
                     <span className="trail-item-copy">
                       <small>{KIND_LABELS[page.kind] ?? page.kind}</small>

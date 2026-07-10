@@ -16,6 +16,8 @@ import { useExamForge } from "./hooks/useExamForge";
 import { useGlobalHotkeys } from "./hooks/useGlobalHotkeys";
 import { useTheme } from "./hooks/useTheme";
 import { useExamForgeStore } from "./store";
+import { useWorkspaceStore } from "./workspaceStore";
+import type { CSSProperties } from "react";
 
 function App() {
   // 建立并维护 WebSocket 连接,取出发送方法
@@ -25,9 +27,11 @@ function App() {
   // 注册全局快捷键,并取回帮助面板可见性
   const { showHelp, setShowHelp } = useGlobalHotkeys();
   const focusMode = useExamForgeStore((s) => s.focusMode);
+  const qaOpen = useWorkspaceStore((s) => s.qaOpen);
+  const qaWidth = useWorkspaceStore((s) => s.qaWidth);
 
   return (
-    <div className={`app${focusMode ? " focus-mode" : ""}`}>
+    <div className={`app${focusMode ? " focus-mode" : ""}${qaOpen ? " qa-open" : ""}`} style={{ "--context-width": `${qaWidth}px` } as CSSProperties}>
       <Sidebar sendEvent={sendEvent} />
       <div className="app-main">
         <TopBar />

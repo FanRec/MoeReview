@@ -1,0 +1,41 @@
+import { renderTools } from "./render.js";
+import { interactionTools } from "./interaction.js";
+import { dataTools } from "./data.js";
+import { executionTools } from "./execution.js";
+import { controlTools } from "./control.js";
+
+export const TOOL_DESCRIPTIONS: Record<string, string> = {
+  show_card: "Append a durable knowledge page to the bound MoeReview session when the content is worth revisiting.",
+  clear_board: "Append a new-stage marker to the bound MoeReview session.",
+  show_quiz: "Render quiz questions to the bound MoeReview session.",
+  show_result: "Render quiz results to the bound MoeReview session.",
+  update_dashboard: "Update optional dashboard widgets for connected web clients.",
+  set_progress: "Set transient Agent task progress.",
+  set_session_title: "Rename the bound MoeReview session.",
+  show_toast: "Show a lightweight toast notification.",
+  set_guidance_panel: "Update the session side guidance panel for transient status, brief suggestions, or next steps without appending a learning page.",
+  create_pages: "Append multiple durable learning pages only when each page has a clear long-term review purpose.",
+  wait_for_response: "Wait for user events from the bound session only.",
+  ask_choice: "Ask the user to choose an option in the bound session.",
+  get_wrong_answers: "Read wrong answers from the bound session.",
+  get_history: "Read recent learning history from the bound session.",
+  get_qa_history: "Read direct-QA history from the bound session.",
+  get_pages: "Read learning pages from the bound session.",
+  get_activity_log: "Read passive frontend activity logs from the bound session.",
+  run_code: "Execute code in the local sandbox.",
+  bind_session: "Bind this Agent connection to an existing or new session.",
+  list_sessions: "List local MoeReview sessions.",
+  get_connection_status: "Inspect Hub, Agent, web-client, and queue status.",
+  handoff_session: "Switch this Agent connection to another session and notify web clients.",
+  append_system_event: "Append an Agent lifecycle event into the bound session timeline.",
+  get_pending_messages: "Drain web messages queued while the Agent was not actively waiting.",
+  enter_standby: "Enter a bounded waiting state so the web UI can wake the Agent with user input.",
+};
+
+export const allTools = {
+  ...renderTools,
+  ...interactionTools,
+  ...dataTools,
+  ...executionTools,
+  ...controlTools,
+};

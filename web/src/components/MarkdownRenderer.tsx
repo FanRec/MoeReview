@@ -24,9 +24,66 @@ import {
 } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components, ExtraProps } from "react-markdown";
+import remarkDirective from "remark-directive";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
+import { visit } from "unist-util-visit";
+
+const LEARNING_BLOCKS = new Set([
+  "concept",
+  "compare",
+  "steps",
+  "example",
+  "checkpoint",
+  "mistake",
+  "memory",
+  "diagram",
+  "source",
+]);
+
+interface DirectiveNode {
+  type: string;
+  name?: string;
+  attributes?: Record<string, string | null | undefined>;
+  data?: {
+    hName?: string;
+    hProperties?: Record<string, unknown>;
+  };
+}
+
+function remarkLearningBlocks() {
+  return (tree: unknown) => {
+    visit(tree as never, ["containerDirective", "leafDirective"] as never, (node: DirectiveNode) => {
+      const kind = node.name ?? "";
+      if (!LEARNING_BLOCKS.has(kind)) return;
+      node.data ??= {};
+      node.data.hName = "div";
+      node.data.hProperties = {
+        className: ["learning-block", `learning-block-${kind}`],
+        "data-kind": kind,
+        "data-title": node.attributes?.title ?? "",
+      };
+    });
+  };
+}
+
+const SANITIZE_SCHEMA = {
+  ...defaultSchema,
+  attributes: {
+    ...defaultSchema.attributes,
+    div: [
+      ...(defaultSchema.attributes?.div ?? []),
+      ["className", "learning-block", /^learning-block-[a-z]+$/],
+      "data-kind",
+      "data-title",
+    ],
+    code: [...(defaultSchema.attributes?.code ?? []), ["className", /^language-[a-z0-9-]+$/]],
+  },
+};
 
 /* ============================================================
  * 提示框:blockquote 首字符为 emoji
@@ -215,6 +272,25 @@ function Img({ src, alt }: ComponentProps<"img"> & ExtraProps) {
   return <ImageViewer src={src} alt={alt} />;
 }
 
+function SemanticBlock({ children, className, ...props }: ComponentProps<"div"> & ExtraProps) {
+  const attributes = props as Record<string, unknown>;
+  const kind = String(attributes["data-kind"] ?? "");
+  const title = String(attributes["data-title"] ?? "").trim();
+  if (!kind || !LEARNING_BLOCKS.has(kind)) {
+    return <div className={className} {...props}>{children}</div>;
+  }
+
+  return (
+    <section className={className} data-kind={kind}>
+      <header className="learning-block-head">
+        <span>{kind}</span>
+        {title && <strong>{title}</strong>}
+      </header>
+      <div className="learning-block-body">{children}</div>
+    </section>
+  );
+}
+
 /* ============================================================
  * 折叠区域:!!! 标题 \n 内容 \n !!!
  * ============================================================ */
@@ -287,6 +363,7 @@ function splitSegments(content: string): Segment[] {
 /** react-markdown 的 components 配置(模块级常量,避免每次渲染创建新实例) */
 const MD_COMPONENTS: Components = {
   blockquote: Blockquote,
+  div: SemanticBlock,
   pre: PreWithCopy,
   img: Img,
 };
@@ -295,8 +372,13 @@ const MD_COMPONENTS: Components = {
 function MarkdownBlock({ content }: { content: string }) {
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      rehypePlugins={[rehypeKatex, rehypeHighlight]}
+      remarkPlugins={[remarkGfm, remarkMath, remarkDirective, remarkLearningBlocks]}
+      rehypePlugins={[
+        rehypeRaw,
+        [rehypeSanitize, SANITIZE_SCHEMA],
+        rehypeKatex,
+        rehypeHighlight,
+      ]}
       components={MD_COMPONENTS}
     >
       {content}
@@ -325,4 +407,3 @@ function MarkdownRendererBase({ content }: { content: string }) {
 
 /** 导出:memo 包装,避免 content 不变时重复渲染 */
 export const MarkdownRenderer = memo(MarkdownRendererBase);
-

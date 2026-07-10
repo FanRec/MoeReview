@@ -1,43 +1,62 @@
-/**
- * 即时问答右侧抽屉。
- *
- * - 从右侧滑入(translateX + transition),宽约 400px,无遮罩(可边看卡片边问)
- * - 顶部:标题 + 关闭(×)+ 清空对话
- * - 中间:对话气泡(用户右对齐 accent / AI 左对齐 surface,支持 Markdown)
- *   - AI streaming 时显示打字光标 ▌
- *   - 加载中显示"思考中..."
- * - 底部:输入框 + 发送按钮(Enter 发送,Shift+Enter 换行)
- * - 完成后发 qa_history_append 事件到后端(Agent 可 get_qa_history 读取)
- *
- * 对话状态全部 local(InputBar 通过 pendingQuestion 把首条问题塞进来)。
- */
-
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Send, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { ArrowDown, Clock3, GripVertical, Pin, RotateCcw, Send, Square, Trash2, X } from "lucide-react";
+import { toast } from "sonner";
+import { useExamForgeStore } from "../store";
 import type { ClientEvent, QuickQaConfig, QuickQaMessage } from "../types";
+import type { QuickQaRequest, QuoteContext } from "../workspaceStore";
+import { useWorkspaceStore } from "../workspaceStore";
 import { isQuickQaConfigured, streamChat, type ChatMessage } from "../services/quickQa";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 
-export interface PendingQuestion {
-  /** 自增 id,变化时触发发送 */
-  id: number;
-  /** 首条问题文本 */
-  text: string;
-}
+const THREADS_STORAGE_KEY = "moereview-quick-qa-threads";
+const ARCHIVES_STORAGE_KEY = "moereview-quick-qa-archives";
+const MAX_CONTEXT_MESSAGES = 16;
+const STREAM_FLUSH_MS = 40;
 
 interface QuickQaDrawerProps {
-  /** 是否打开 */
   open: boolean;
-  /** 关闭回调 */
   onClose: () => void;
-  /** 由 InputBar 在即时问答模式下塞进来的首条问题(按 id 触发) */
-  pendingQuestion: PendingQuestion | null;
-  /** 当前配置(用于判断是否已配置,控制提示) */
+  pendingQuestion: QuickQaRequest | null;
   config: QuickQaConfig;
-  /** 发送事件到后端(用于 qa_history_append) */
   sendEvent: (event: ClientEvent) => void;
-  /** 打开配置面板 */
   onOpenSettings: () => void;
+}
+
+function loadThreads(): Record<string, QuickQaMessage[]> {
+  try {
+    const value = localStorage.getItem(THREADS_STORAGE_KEY);
+    const parsed = value ? JSON.parse(value) as Record<string, QuickQaMessage[]> : {};
+    return Object.fromEntries(Object.entries(parsed).map(([sessionId, messages]) => [
+      sessionId,
+      messages.map((message) => ({ ...message, id: message.id || crypto.randomUUID() })),
+    ]));
+  } catch (error) {
+    console.error("读取即时问答记录失败", error);
+    return {};
+  }
+}
+
+interface QaArchive {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: QuickQaMessage[];
+}
+
+function loadArchives(): Record<string, QaArchive[]> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(ARCHIVES_STORAGE_KEY) || "{}") as Record<string, QaArchive[]>;
+    return Object.fromEntries(Object.entries(parsed).map(([sessionId, items]) => [
+      sessionId,
+      items.map((item) => ({
+        ...item,
+        messages: item.messages.map((message) => ({ ...message, id: message.id || crypto.randomUUID() })),
+      })),
+    ]));
+  } catch (error) {
+    console.error("读取即时问答历史失败", error);
+    return {};
+  }
 }
 
 export function QuickQaDrawer({
@@ -48,260 +67,393 @@ export function QuickQaDrawer({
   sendEvent,
   onOpenSettings,
 }: QuickQaDrawerProps) {
-  const [messages, setMessages] = useState<QuickQaMessage[]>([]);
+  const [threads, setThreads] = useState<Record<string, QuickQaMessage[]>>(loadThreads);
+  const [archives, setArchives] = useState<Record<string, QaArchive[]>>(loadArchives);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
-
-  // messages 的镜像 ref:构建多轮上下文时读取最新值,避免闭包陈旧
-  const messagesRef = useRef<QuickQaMessage[]>([]);
-  messagesRef.current = messages;
-
-  // 配置镜像 ref:流式中读最新
+  const [showJumpToEnd, setShowJumpToEnd] = useState(false);
+  const currentSessionId = useExamForgeStore((state) => state.currentSessionId);
+  const currentPage = useExamForgeStore((state) => state.pages[state.currentPageIndex] ?? null);
+  const addNote = useWorkspaceStore((state) => state.addNote);
+  const threadsRef = useRef(threads);
   const configRef = useRef(config);
-  configRef.current = config;
-
-  // 对话区滚动容器,新消息时自动滚到底
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-
-  // 抽屉打开时聚焦输入框
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
-
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const stickToBottomRef = useRef(true);
+  const abortRef = useRef<AbortController | null>(null);
+  const processedRequestIdRef = useRef<number | null>(null);
+  const activeQuotesRef = useRef<QuoteContext[]>([]);
+  const notes = useWorkspaceStore((state) => state.notes);
+  const qaTargetMessageId = useWorkspaceStore((state) => state.qaTargetMessageId);
+  const qaTargetAnswer = useWorkspaceStore((state) => state.qaTargetAnswer);
+  const clearQaTarget = useWorkspaceStore((state) => state.clearQaTarget);
+  const setQaWidth = useWorkspaceStore((state) => state.setQaWidth);
+  const messages = threads[currentSessionId] ?? [];
   const configured = isQuickQaConfigured(config);
 
-  // 自动滚动到底
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, streaming, open]);
+  threadsRef.current = threads;
+  configRef.current = config;
 
-  // 抽屉打开时聚焦输入
+  const setMessages = (
+    update: QuickQaMessage[] | ((previous: QuickQaMessage[]) => QuickQaMessage[]),
+  ) => {
+    setThreads((previousThreads) => {
+      const previous = previousThreads[currentSessionId] ?? [];
+      const next = typeof update === "function" ? update(previous) : update;
+      return { ...previousThreads, [currentSessionId]: next };
+    });
+  };
+
   useEffect(() => {
-    if (open) {
-      // 等过渡帧后聚焦
-      const t = setTimeout(() => inputRef.current?.focus(), 50);
-      return () => clearTimeout(t);
+    try {
+      localStorage.setItem(THREADS_STORAGE_KEY, JSON.stringify(threads));
+    } catch (error) {
+      console.error("保存即时问答记录失败", error);
     }
-    return undefined;
+  }, [threads]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ARCHIVES_STORAGE_KEY, JSON.stringify(archives));
+    } catch (error) {
+      console.error("保存即时问答历史失败", error);
+    }
+  }, [archives]);
+
+  useEffect(() => {
+    if (!open) return;
+    requestAnimationFrame(() => inputRef.current?.focus());
   }, [open]);
 
-  /** 把对话历史转为 API messages(含可选 system 提示)
-   *  - memory=true(默认):带完整历史,支持多轮追问
-   *  - memory=false:每次独立问答,只含 system 提示 + 当前问题
-   */
-  function buildApiMessages(history: QuickQaMessage[]): ChatMessage[] {
-    const apiMsgs: ChatMessage[] = [];
-    const sys = configRef.current.systemPrompt?.trim();
-    if (sys) apiMsgs.push({ role: "system", content: sys });
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container || !open || !stickToBottomRef.current) return;
+    container.scrollTop = container.scrollHeight;
+    setShowJumpToEnd(false);
+  }, [threads, currentSessionId, open]);
 
-    // memory=false:只取最后一条(当前用户问题),不带历史
-    // memory=true 或未配置(兼容旧逻辑):带完整历史
-    const memoryOff = configRef.current.memory === false;
-    const source = memoryOff ? history.slice(-1) : history;
+  useEffect(() => () => abortRef.current?.abort(), []);
 
-    for (const m of source) {
-      if (m.error) continue; // 出错消息不进入上下文
-      apiMsgs.push({ role: m.role, content: m.content });
+  const buildApiMessages = (history: QuickQaMessage[]): ChatMessage[] => {
+    const apiMessages: ChatMessage[] = [];
+    const systemPrompt = configRef.current.systemPrompt?.trim();
+    if (systemPrompt) apiMessages.push({ role: "system", content: systemPrompt });
+    const validHistory = history.filter((message) => !message.error && message.content.trim());
+    const source = configRef.current.memory === false
+      ? validHistory.slice(-1)
+      : validHistory.slice(-MAX_CONTEXT_MESSAGES);
+    for (const message of source) {
+      apiMessages.push({ role: message.role, content: message.content });
     }
-    return apiMsgs;
-  }
+    return apiMessages;
+  };
 
-  /** 发送一个问题并流式接收回答 */
-  async function sendQuestion(question: string) {
-    const cfg = configRef.current;
-    if (!isQuickQaConfigured(cfg)) return;
-    const q = question.trim();
-    if (!q) return;
+  const replaceLastAssistant = (content: string, patch?: Partial<QuickQaMessage>) => {
+    setMessages((previous) => {
+      if (previous.length === 0) return previous;
+      const next = previous.slice();
+      next[next.length - 1] = { ...next[next.length - 1], content, ...patch };
+      return next;
+    });
+  };
 
-    // 1. 追加用户消息 + 空 AI 占位
-    const userMsg: QuickQaMessage = { role: "user", content: q };
-    const aiMsg: QuickQaMessage = { role: "assistant", content: "", streaming: true };
-    setMessages((prev) => [...prev, userMsg, aiMsg]);
+  const sendQuestion = async (question: string, quotes: QuoteContext[] = []) => {
+    const currentConfig = configRef.current;
+    const value = question.trim();
+    if (!isQuickQaConfigured(currentConfig) || !value || streaming) return;
+
+    const questionWithQuote = quotes.length
+      ? `${value}\n\n${quotes.map((quote, index) => `引用 ${index + 1}：\n${quote.text}`).join("\n\n")}`
+      : value;
+    const userMessage: QuickQaMessage = { id: crypto.randomUUID(), role: "user", content: questionWithQuote };
+    const assistantMessage: QuickQaMessage = { id: crypto.randomUUID(), role: "assistant", content: "", streaming: true };
+    const existing = threadsRef.current[currentSessionId] ?? [];
+    setMessages([...existing, userMessage, assistantMessage]);
+    activeQuotesRef.current = quotes;
+    stickToBottomRef.current = true;
     setStreaming(true);
 
-    // 构建上下文:在已有历史 + 当前问题基础上
-    const apiMessages = buildApiMessages([...messagesRef.current, userMsg]);
-
+    const apiMessages = buildApiMessages([...existing, userMessage]);
+    const controller = new AbortController();
+    abortRef.current = controller;
     let full = "";
-    let failed = false;
+    let flushTimer: number | null = null;
+
+    const flush = () => {
+      flushTimer = null;
+      replaceLastAssistant(full, { streaming: true });
+    };
+
     try {
-      for await (const chunk of streamChat(cfg, apiMessages)) {
+      for await (const chunk of streamChat(currentConfig, apiMessages, controller.signal)) {
         full += chunk;
-        // 更新最后一条(占位 AI 消息)的内容
-        setMessages((prev) => {
-          if (prev.length === 0) return prev;
-          const next = prev.slice();
-          const last = { ...next[next.length - 1] };
-          last.content = full;
-          next[next.length - 1] = last;
-          return next;
-        });
+        if (flushTimer === null) flushTimer = window.setTimeout(flush, STREAM_FLUSH_MS);
       }
-    } catch (err) {
-      failed = true;
-      const msg = err instanceof Error ? err.message : String(err);
-      setMessages((prev) => {
-        if (prev.length === 0) return prev;
-        const next = prev.slice();
-        const last = { ...next[next.length - 1] };
-        last.content = `请求出错:${msg}`;
-        last.error = true;
-        last.streaming = false;
-        next[next.length - 1] = last;
-        return next;
-      });
-    }
+      if (flushTimer !== null) window.clearTimeout(flushTimer);
+      replaceLastAssistant(full, { streaming: false });
 
-    setStreaming(false);
-
-    // 2. 关闭占位的 streaming 标记
-    if (!failed) {
-      setMessages((prev) => {
-        if (prev.length === 0) return prev;
-        const next = prev.slice();
-        const last = { ...next[next.length - 1] };
-        last.streaming = false;
-        next[next.length - 1] = last;
-        return next;
-      });
-
-      // 3. 同步一份到后端 qa_memory.json(Agent 可读取)
       if (full.trim()) {
         sendEvent({
           event: "qa_history_append",
-          question: q,
+          question: value,
           answer: full,
-          model: cfg.model,
+          model: currentConfig.model,
         });
       }
+    } catch (error) {
+      if (flushTimer !== null) window.clearTimeout(flushTimer);
+      if (controller.signal.aborted) {
+        replaceLastAssistant(full || "已停止生成", { streaming: false });
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        replaceLastAssistant(`请求失败：${message}`, { streaming: false, error: true });
+      }
+    } finally {
+      abortRef.current = null;
+      setStreaming(false);
     }
-  }
+  };
 
-  // 首条问题来自 InputBar 的 pendingQuestion(按 id 触发一次)
   useEffect(() => {
-    if (!open || !pendingQuestion) return;
-    void sendQuestion(pendingQuestion.text);
-    // 仅依赖 id,避免重复触发
+    if (!open || !pendingQuestion || !configured) return;
+    if (processedRequestIdRef.current === pendingQuestion.id) return;
+    processedRequestIdRef.current = pendingQuestion.id;
+    void sendQuestion(pendingQuestion.text, pendingQuestion.quotes);
+    // pendingQuestion.id intentionally identifies one submission.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingQuestion?.id, open]);
+  }, [configured, open, pendingQuestion?.id]);
 
   const handleSend = () => {
     const value = input.trim();
     if (!value || streaming) return;
     setInput("");
-    void sendQuestion(value);
+    void sendQuestion(value, activeQuotesRef.current);
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter 发送,Shift+Enter 换行
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
       handleSend();
     }
   };
 
-  const handleClear = () => {
-    if (streaming) return;
-    setMessages([]);
+  const onScroll = () => {
+    const container = scrollRef.current;
+    if (!container) return;
+    const nearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 56;
+    stickToBottomRef.current = nearBottom;
+    setShowJumpToEnd(!nearBottom);
   };
 
+  const jumpToEnd = () => {
+    const container = scrollRef.current;
+    if (!container) return;
+    stickToBottomRef.current = true;
+    container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
+    setShowJumpToEnd(false);
+  };
+
+  const latestAssistant = [...messages].reverse().find((message) => message.role === "assistant" && !message.error && message.content.trim());
+  const latestUser = [...messages].reverse().find((message) => message.role === "user");
+  const latestPinned = Boolean(latestAssistant?.id && notes.some((note) => note.qaMessageId === latestAssistant.id));
+
+  const pinLatest = () => {
+    if (!latestAssistant || latestPinned) return;
+    const sourceQuote = activeQuotesRef.current[0];
+    addNote({
+      sessionId: currentSessionId,
+      pageId: sourceQuote?.pageId ?? currentPage?.id,
+      pageTitle: sourceQuote?.pageTitle ?? currentPage?.title,
+      quote: activeQuotesRef.current.map((quote) => quote.text).join("\n\n"),
+      question: latestUser?.content,
+      answer: latestAssistant.content,
+      qaMessageId: latestAssistant.id,
+    });
+    toast.success("已固定到学习笔记");
+  };
+
+  const clearThread = () => {
+    if (streaming) return;
+    if (messages.length > 0) {
+      const firstQuestion = messages.find((message) => message.role === "user")?.content || "未命名问答";
+      const archive: QaArchive = {
+        id: crypto.randomUUID(),
+        title: firstQuestion.replace(/\s+/g, " ").slice(0, 38),
+        updatedAt: Date.now(),
+        messages: messages.map(({ streaming: _streaming, ...message }) => message),
+      };
+      setArchives((previous) => ({
+        ...previous,
+        [currentSessionId]: [archive, ...(previous[currentSessionId] ?? [])].slice(0, 30),
+      }));
+    }
+    setMessages([]);
+    activeQuotesRef.current = [];
+    setHistoryOpen(false);
+  };
+
+  const restoreArchive = (archive: QaArchive) => {
+    if (streaming) return;
+    if (messages.length > 0) clearThread();
+    setMessages(archive.messages);
+    setArchives((previous) => ({
+      ...previous,
+      [currentSessionId]: (previous[currentSessionId] ?? []).filter((item) => item.id !== archive.id),
+    }));
+    setHistoryOpen(false);
+    stickToBottomRef.current = true;
+  };
+
+  const deleteArchive = (archiveId: string) => {
+    setArchives((previous) => ({
+      ...previous,
+      [currentSessionId]: (previous[currentSessionId] ?? []).filter((item) => item.id !== archiveId),
+    }));
+  };
+
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const onMove = (moveEvent: PointerEvent) => setQaWidth(window.innerWidth - moveEvent.clientX);
+    const onUp = () => {
+      document.body.style.userSelect = "";
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  useEffect(() => {
+    if (!open || (!qaTargetMessageId && !qaTargetAnswer)) return;
+    const matchesTarget = (message: QuickQaMessage) => qaTargetMessageId
+      ? message.id === qaTargetMessageId
+      : message.role === "assistant" && message.content === qaTargetAnswer;
+    const currentTarget = messages.find(matchesTarget);
+    const currentHasTarget = Boolean(currentTarget);
+    let targetId = currentTarget?.id;
+    if (!currentHasTarget) {
+      const archive = (archives[currentSessionId] ?? []).find((item) => item.messages.some(matchesTarget));
+      if (archive) {
+        targetId = archive.messages.find(matchesTarget)?.id;
+        restoreArchive(archive);
+      }
+    }
+    requestAnimationFrame(() => {
+      if (targetId) document.getElementById(`qa-message-${targetId}`)?.scrollIntoView({ block: "center" });
+      clearQaTarget();
+    });
+    // restoreArchive intentionally operates on the current session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, qaTargetMessageId, qaTargetAnswer]);
+
   return (
-    <aside
-      className={`qa-drawer${open ? " open" : ""}`}
-      aria-hidden={!open}
-      aria-label="即时问答"
-    >
+    <aside className={`qa-drawer${open ? " open" : ""}`} aria-hidden={!open} aria-label="上下文即时问答">
+      <div className="qa-resize-handle" onPointerDown={startResize} title="拖动调整宽度" aria-hidden="true">
+        <GripVertical size={14} />
+      </div>
       <header className="qa-drawer-head">
-        <span className="qa-drawer-title">即时问答</span>
-        <div className="qa-drawer-head-actions">
-          <button
-            type="button"
-            className="qa-drawer-icon-btn"
-            onClick={handleClear}
-            disabled={streaming || messages.length === 0}
-            title="清空对话"
-          >
-            <Trash2 size={16} />
-            <span>清空</span>
+        <div>
+          <span className="qa-drawer-eyebrow">当前学习上下文</span>
+          <strong className="qa-drawer-title">即时解惑</strong>
+          <button type="button" className="qa-memory-status" onClick={onOpenSettings}>
+            {config.memory === false ? "独立问答" : "记忆中"}
           </button>
-          <button
-            type="button"
-            className="qa-drawer-icon-btn"
-            onClick={onClose}
-            title="关闭"
-            aria-label="关闭"
-          >
+        </div>
+        <div className="qa-drawer-head-actions">
+          <button type="button" className="qa-drawer-icon-btn" onClick={() => setHistoryOpen((value) => !value)} title="历史会话" aria-label="历史会话" aria-expanded={historyOpen}>
+            <Clock3 size={16} />
+          </button>
+          <button type="button" className={`qa-drawer-icon-btn${latestPinned ? " active" : ""}`} onClick={pinLatest} disabled={!latestAssistant || streaming || latestPinned} title={latestPinned ? "已固定为学习笔记" : "固定为学习笔记"} aria-label={latestPinned ? "已固定为学习笔记" : "固定为学习笔记"}>
+            <Pin size={16} />
+          </button>
+          <button type="button" className="qa-drawer-icon-btn" onClick={clearThread} disabled={streaming || messages.length === 0} title="新话题" aria-label="新话题">
+            <RotateCcw size={16} />
+          </button>
+          <button type="button" className="qa-drawer-icon-btn" onClick={onClose} title="关闭" aria-label="关闭即时问答">
             <X size={18} />
           </button>
         </div>
       </header>
 
+      {historyOpen && (
+        <div className="qa-history-panel">
+          <strong>本次学习的问答历史</strong>
+          {(archives[currentSessionId] ?? []).length === 0 ? (
+            <p>开始新话题后，上一段问答会保留在这里。</p>
+          ) : (
+            (archives[currentSessionId] ?? []).map((archive) => (
+              <div className="qa-history-item" key={archive.id}>
+                <button type="button" className="qa-history-open" onClick={() => restoreArchive(archive)}>
+                  <span>{archive.title}</span>
+                  <time>{new Date(archive.updatedAt).toLocaleString()}</time>
+                </button>
+                <button type="button" className="qa-history-delete" onClick={() => deleteArchive(archive.id)} aria-label={`删除会话 ${archive.title}`} title="删除会话">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
       {!configured ? (
         <div className="qa-drawer-empty">
-          <p className="qa-drawer-empty-text">尚未配置即时问答。</p>
-          <button
-            type="button"
-            className="qa-drawer-config-btn"
-            onClick={onOpenSettings}
-          >
-            去配置
-          </button>
+          <p>配置一个 OpenAI 兼容模型后，即可在当前页面内即时追问。</p>
+          <button type="button" className="qa-drawer-config-btn" onClick={onOpenSettings}>配置即时问答</button>
         </div>
       ) : (
         <>
-          <div className="qa-drawer-body" ref={scrollRef}>
+          <div className="qa-drawer-body" ref={scrollRef} onScroll={onScroll}>
             {messages.length === 0 ? (
               <div className="qa-drawer-placeholder">
-                输入问题,直连 LLM 即时问答。
+                <strong>问题留在上下文里</strong>
+                <p>选中原文后即时解释，或在下方直接追问。</p>
               </div>
             ) : (
               <div className="qa-drawer-msgs">
-                {messages.map((m, i) => (
-                  <div
-                    key={i}
-                    className={`qa-bubble qa-bubble-${m.role}${
-                      m.error ? " qa-bubble-error" : ""
-                    }`}
-                  >
-                    {m.role === "assistant" && !m.streaming && m.content ? (
-                      <div className="md-body">
-                        <MarkdownRenderer content={m.content} />
+                {messages.map((message, index) => (
+                  <article id={message.id ? `qa-message-${message.id}` : undefined} className={`qa-message qa-message-${message.role}${message.error ? " is-error" : ""}`} key={message.id || `${message.role}-${index}`}>
+                    <span>{message.role === "user" ? "问题" : "回答"}</span>
+                    {message.role === "assistant" ? (
+                      <div className="qa-answer-content">
+                        {message.content ? <MarkdownRenderer content={message.content} /> : <p>正在梳理...</p>}
+                        {message.streaming && <i className="qa-cursor" aria-label="正在生成" />}
                       </div>
-                    ) : m.role === "assistant" && m.streaming ? (
-                      <span className="qa-bubble-streaming">
-                        {m.content}
-                        {m.content ? "" : "思考中..."}
-                        <span className="qa-cursor">▌</span>
-                      </span>
-                    ) : (
-                      m.content
-                    )}
-                  </div>
+                    ) : <p>{message.content}</p>}
+                  </article>
                 ))}
               </div>
             )}
           </div>
 
+          {showJumpToEnd && (
+            <button type="button" className="qa-jump-end" onClick={jumpToEnd}>
+              <ArrowDown size={15} /> 回到最新回答
+            </button>
+          )}
+
           <footer className="qa-drawer-foot">
             <textarea
               ref={inputRef}
               className="qa-drawer-input"
-              placeholder={streaming ? "思考中..." : "输入问题... (Enter 发送,Shift+Enter 换行)"}
+              placeholder={streaming ? "回答生成中" : "继续追问"}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(event) => setInput(event.target.value)}
               onKeyDown={onKeyDown}
-              rows={2}
+              rows={1}
               disabled={streaming}
-              spellCheck={false}
             />
-            <button
-              type="button"
-              className="qa-drawer-send"
-              onClick={handleSend}
-              disabled={streaming || input.trim().length === 0}
-            >
-              <Send size={16} />
-              <span>发送</span>
-            </button>
+            {streaming ? (
+              <button type="button" className="qa-drawer-send" onClick={() => abortRef.current?.abort()} aria-label="停止生成">
+                <Square size={14} fill="currentColor" />
+              </button>
+            ) : (
+              <button type="button" className="qa-drawer-send" onClick={handleSend} disabled={!input.trim()} aria-label="发送追问">
+                <Send size={16} />
+              </button>
+            )}
           </footer>
         </>
       )}

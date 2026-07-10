@@ -79,6 +79,26 @@ function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, "");
 }
 
+export async function testQuickQaConnection(config: QuickQaConfig): Promise<void> {
+  if (!isQuickQaConfigured(config)) throw new Error("请先填写 Base URL、API Key 和模型名");
+  const response = await fetch(`${normalizeBaseUrl(config.baseUrl)}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: config.model,
+      messages: [{ role: "user", content: "ping" }],
+      stream: false,
+      max_tokens: 1,
+    }),
+  });
+  if (response.ok) return;
+  const detail = await response.text().catch(() => "");
+  throw new Error(`HTTP ${response.status}${detail ? ` - ${detail.slice(0, 180)}` : ""}`);
+}
+
 /**
  * 以流式方式调用 OpenAI 兼容的 /chat/completions。
  *
@@ -95,6 +115,7 @@ function normalizeBaseUrl(baseUrl: string): string {
 export async function* streamChat(
   config: QuickQaConfig,
   messages: ChatMessage[],
+  signal?: AbortSignal,
 ): AsyncGenerator<string, void, unknown> {
   const url = `${normalizeBaseUrl(config.baseUrl)}/chat/completions`;
 
@@ -110,6 +131,7 @@ export async function* streamChat(
       messages,
       stream: true,
     }),
+    signal,
   });
 
   if (!res.ok || !res.body) {

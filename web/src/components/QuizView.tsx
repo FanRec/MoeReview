@@ -11,10 +11,11 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { Star } from "lucide-react";
+import { Quote, Star } from "lucide-react";
 import { useExamForgeStore } from "../store";
+import { useWorkspaceStore } from "../workspaceStore";
 import type { ClientEvent, QuizQuestion } from "../types";
-import { formatAnswer, judgeChoice, judgeFill } from "../utils/judge";
+import { formatAnswer, formatQuestionContext, judgeChoice, judgeFill } from "../utils/judge";
 import { ChoiceQuestion } from "./quiz/ChoiceQuestion";
 import { CodeQuestion } from "./quiz/CodeQuestion";
 import { FillQuestion } from "./quiz/FillQuestion";
@@ -34,6 +35,9 @@ export function QuizView({ sendEvent }: QuizViewProps) {
   const prevQuestion = useExamForgeStore((s) => s.prevQuestion);
   const setUserAnswer = useExamForgeStore((s) => s.setUserAnswer);
   const addWrongAnswer = useExamForgeStore((s) => s.addWrongAnswer);
+  const currentPage = useExamForgeStore((s) => s.pages[s.currentPageIndex] ?? null);
+  const addQuote = useWorkspaceStore((s) => s.addQuote);
+  const focusDock = useWorkspaceStore((s) => s.focusDock);
 
   // sequential:当前题提交状态、对错反馈、是否查看答案
   const [submitted, setSubmitted] = useState(false);
@@ -156,8 +160,21 @@ export function QuizView({ sendEvent }: QuizViewProps) {
   };
 
   /** 渲染收藏按钮 */
-  const renderFavButton = (q: QuizQuestion) => (
-    <button
+  const renderQuestionTools = (q: QuizQuestion) => (
+    <div className="q-card-tools">
+      <button
+        type="button"
+        className="q-quote-btn"
+        onClick={() => {
+          addQuote({ text: formatQuestionContext(q), pageId: currentPage?.id, pageTitle: currentPage?.title });
+          focusDock();
+        }}
+        title="引用提问"
+        aria-label="引用题目提问"
+      >
+        <Quote size={17} />
+      </button>
+      <button
       type="button"
       className={`q-fav-btn${isFavorited(q.id) ? " active" : ""}`}
       onClick={() => toggleFavoriteQuestion(q)}
@@ -166,7 +183,8 @@ export function QuizView({ sendEvent }: QuizViewProps) {
       aria-pressed={isFavorited(q.id)}
     >
       <Star size={18} fill={isFavorited(q.id) ? "currentColor" : "none"} />
-    </button>
+      </button>
+    </div>
   );
 
   // ---- 键盘快捷键(用 ref 持有最新闭包,避免陈旧) ----
@@ -315,7 +333,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
         </div>
 
         <div className="q-card" key={currentQuestionIndex}>
-          {renderFavButton(currentQ)}
+          {renderQuestionTools(currentQ)}
           {renderQuestionBody(currentQ, submittedWithFeedback)}
           {submittedWithFeedback && (
             <div className={`q-feedback ${feedback ? "ok" : "fail"}`}>
@@ -375,7 +393,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
       <div className="quiz-batch-list">
         {questions.map((q, i) => (
           <div className="q-card" key={q.id} style={{ "--i": i } as CSSProperties}>
-            {renderFavButton(q)}
+            {renderQuestionTools(q)}
             <div className="q-card-no">第 {i + 1} 题</div>
             {renderQuestionBody(q, false)}
             {peekIds[q.id] && renderAnswerReveal(q)}

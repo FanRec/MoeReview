@@ -11,6 +11,7 @@ import type {
   ConnectionStatus,
   CurrentView,
   FavoriteItem,
+  GuidancePanel,
   LearningPage,
   Progress,
   Quiz,
@@ -23,7 +24,97 @@ import type {
   WrongAnswer,
 } from "./types";
 
-function pageToState(page: LearningPage | null): Partial<ExamForgeState> {
+interface QuizDraft {
+  currentQuestionIndex: number;
+  userAnswers: Record<string, unknown>;
+}
+
+interface ReadingLocation {
+  lastPageId?: string;
+  scrollTops: Record<string, number>;
+}
+
+const QUIZ_DRAFTS_KEY = "moereview-quiz-drafts";
+const READING_LOCATIONS_KEY = "moereview-reading-locations";
+
+function loadQuizDrafts(): Record<string, QuizDraft> {
+  try {
+    return JSON.parse(localStorage.getItem(QUIZ_DRAFTS_KEY) || "{}") as Record<string, QuizDraft>;
+  } catch (error) {
+    console.error("读取答题草稿失败", error);
+    return {};
+  }
+}
+
+function quizDraftKey(sessionId: string, pageId: string): string {
+  return `${sessionId}::${pageId}`;
+}
+
+function saveQuizDraft(sessionId: string, pageId: string, draft: QuizDraft): void {
+  try {
+    const drafts = loadQuizDrafts();
+    drafts[quizDraftKey(sessionId, pageId)] = draft;
+    localStorage.setItem(QUIZ_DRAFTS_KEY, JSON.stringify(drafts));
+  } catch (error) {
+    console.error("保存答题草稿失败", error);
+  }
+}
+
+function getQuizDraft(sessionId: string, pageId: string): QuizDraft | undefined {
+  return loadQuizDrafts()[quizDraftKey(sessionId, pageId)];
+}
+
+function loadReadingLocations(): Record<string, ReadingLocation> {
+  try {
+    return JSON.parse(localStorage.getItem(READING_LOCATIONS_KEY) || "{}") as Record<string, ReadingLocation>;
+  } catch (error) {
+    console.error("读取阅读位置失败", error);
+    return {};
+  }
+}
+
+function saveReadingLocation(sessionId: string, location: ReadingLocation): void {
+  try {
+    const locations = loadReadingLocations();
+    locations[sessionId] = location;
+    localStorage.setItem(READING_LOCATIONS_KEY, JSON.stringify(locations));
+  } catch (error) {
+    console.error("保存阅读位置失败", error);
+  }
+}
+
+function resolvePageIndex(pages: LearningPage[], sessionId: string, preferredPageId?: string): number {
+  if (pages.length === 0) return -1;
+  const targetPageId = preferredPageId ?? loadReadingLocations()[sessionId]?.lastPageId;
+  if (targetPageId) {
+    const savedIndex = pages.findIndex((page) => page.id === targetPageId);
+    if (savedIndex >= 0) return savedIndex;
+  }
+  return 0;
+}
+
+export function rememberReadingPage(sessionId: string, pageId: string): void {
+  const current = loadReadingLocations()[sessionId] ?? { scrollTops: {} };
+  saveReadingLocation(sessionId, { ...current, lastPageId: pageId });
+}
+
+export function rememberReadingScroll(sessionId: string, pageId: string, scrollTop: number): void {
+  const current = loadReadingLocations()[sessionId] ?? { scrollTops: {} };
+  saveReadingLocation(sessionId, {
+    ...current,
+    lastPageId: pageId,
+    scrollTops: {
+      ...(current.scrollTops ?? {}),
+      [pageId]: Math.max(0, Math.round(scrollTop)),
+    },
+  });
+}
+
+export function getRememberedScrollTop(sessionId: string, pageId: string): number {
+  return loadReadingLocations()[sessionId]?.scrollTops?.[pageId] ?? 0;
+}
+
+function pageToState(page: LearningPage | null, draft?: QuizDraft): Partial<ExamForgeState> {
   if (!page) {
     return { currentView: "empty", card: null, quiz: null, result: null };
   }
@@ -67,8 +158,8 @@ function pageToState(page: LearningPage | null): Partial<ExamForgeState> {
         questions: content.questions ?? [],
       },
       result: null,
-      currentQuestionIndex: 0,
-      userAnswers: {},
+      currentQuestionIndex: draft?.currentQuestionIndex ?? 0,
+      userAnswers: draft?.userAnswers ?? {},
     };
   }
 
@@ -104,6 +195,8 @@ interface ExamForgeState {
   sessionTitle: string;
   /** 仪表盘 widgets */
   dashboardWidgets: Widget[];
+  /** 右侧栏临时引导，不进入学习分页历史 */
+  guidance: GuidancePanel | null;
   /** Agent 是否在处理中(收到工具消息后置 true,用户发送事件后置 false) */
   agentThinking: boolean;
   /** ask_choice 模态框的当前提示(null 表示不显示) */
@@ -155,6 +248,7 @@ interface ExamForgeState {
   prevQuestion: () => void;
   /** 设置某题答案 */
   setUserAnswer: (id: string, value: unknown) => void;
+  goToQuestion: (index: number) => void;
   /** 加入错题本 */
   addWrongAnswer: (item: WrongAnswer) => void;
   /** 从错题本移除指定索引的条目 */
@@ -174,6 +268,7 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
   progress: null,
   sessionTitle: "ExamForge",
   dashboardWidgets: [],
+  guidance: null,
   agentThinking: false,
   choicePrompt: null,
   focusMode: false,
@@ -185,7 +280,7 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
   wrongAnswers: [],
 
   sessions: [],
-  currentSessionId: "default",
+  currentSessionId: "",
 
   favorites: [],
 
@@ -194,32 +289,76 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
   dispatch: (msg) => {
     switch (msg.tool) {
       case "page_created": {
+        if (msg.sessionId && msg.sessionId !== get().currentSessionId) break;
         const pages = [...get().pages, msg.page];
-        const currentPageIndex = pages.length - 1;
+        const state = get();
+        const currentPageIndex = state.currentPageIndex >= 0 ? state.currentPageIndex : pages.length - 1;
+        const page = pages[currentPageIndex] ?? null;
+        const draft = page?.kind === "quiz" ? getQuizDraft(state.currentSessionId, page.id) : undefined;
+        if (page) rememberReadingPage(state.currentSessionId, page.id);
         set({
           pages,
           currentPageIndex,
-          ...pageToState(msg.page),
+          ...pageToState(page, draft),
         });
         break;
       }
       case "pages_created": {
-        const pages = [...get().pages, ...msg.pages];
-        const currentPageIndex = pages.length - 1;
+        if (msg.sessionId && msg.sessionId !== get().currentSessionId) break;
+        const state = get();
+        const previousLength = state.pages.length;
+        const pages = [...state.pages, ...msg.pages];
+        const currentPageIndex = previousLength > 0 && state.currentPageIndex >= 0
+          ? Math.min(state.currentPageIndex, pages.length - 1)
+          : resolvePageIndex(pages, state.currentSessionId, msg.pages[0]?.id);
+        const page = pages[currentPageIndex] ?? null;
+        const draft = page?.kind === "quiz" ? getQuizDraft(state.currentSessionId, page.id) : undefined;
+        if (page) rememberReadingPage(state.currentSessionId, page.id);
         set({
           pages,
           currentPageIndex,
-          ...pageToState(pages[currentPageIndex] ?? null),
+          ...pageToState(page, draft),
         });
         break;
       }
       case "pages_update": {
+        const state = get();
+        if (!state.currentSessionId) {
+          set({ pages: [], currentPageIndex: -1, currentView: "empty", card: null, quiz: null, result: null });
+          break;
+        }
         const pages = msg.pages;
-        const currentPageIndex = pages.length > 0 ? pages.length - 1 : -1;
+        const currentPage = state.pages[state.currentPageIndex];
+        const currentPageStillExists = currentPage ? pages.some((page) => page.id === currentPage.id) : false;
+        const currentPageIndex = currentPageStillExists
+          ? pages.findIndex((page) => page.id === currentPage.id)
+          : resolvePageIndex(pages, state.currentSessionId);
+        const page = pages[currentPageIndex] ?? null;
+        const draft = page?.kind === "quiz" ? getQuizDraft(state.currentSessionId, page.id) : undefined;
+        if (page) rememberReadingPage(state.currentSessionId, page.id);
         set({
           pages,
           currentPageIndex,
-          ...pageToState(pages[currentPageIndex] ?? null),
+          ...pageToState(page, draft),
+        });
+        break;
+      }
+      case "session_pages_update": {
+        const state = get();
+        if (msg.sessionId !== state.currentSessionId) break;
+        const pages = msg.pages;
+        const currentPage = state.pages[state.currentPageIndex];
+        const currentPageStillExists = currentPage ? pages.some((page) => page.id === currentPage.id) : false;
+        const currentPageIndex = currentPageStillExists
+          ? pages.findIndex((page) => page.id === currentPage.id)
+          : resolvePageIndex(pages, state.currentSessionId);
+        const page = pages[currentPageIndex] ?? null;
+        const draft = page?.kind === "quiz" ? getQuizDraft(state.currentSessionId, page.id) : undefined;
+        if (page) rememberReadingPage(state.currentSessionId, page.id);
+        set({
+          pages,
+          currentPageIndex,
+          ...pageToState(page, draft),
         });
         break;
       }
@@ -250,13 +389,14 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
       case "update_dashboard":
         set({ dashboardWidgets: msg.widgets });
         break;
+      case "guidance_update":
+        if (msg.sessionId && msg.sessionId !== get().currentSessionId) break;
+        set({ guidance: msg.guidance && Object.keys(msg.guidance).length > 0 ? msg.guidance : null });
+        break;
       case "clear_board":
         set({
-          card: null,
-          quiz: null,
-          result: null,
           progress: null,
-          currentView: "empty",
+          ...pageToState(get().pages[get().currentPageIndex] ?? null),
         });
         break;
       case "ask_choice":
@@ -270,12 +410,15 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
         // 保留 sessions / currentSessionId(刚设置)和 sessionTitle(随会话更新)。
         const oldId = get().currentSessionId;
         const switched = oldId !== msg.currentId;
+        const currentSession = msg.sessions.find((session) => session.id === msg.currentId);
         if (switched) {
           set({
             sessions: msg.sessions,
             currentSessionId: msg.currentId,
+            sessionTitle: currentSession?.title || (msg.currentId ? "Untitled session" : "MoeReview"),
             wrongAnswers: [],
             dashboardWidgets: [],
+            guidance: null,
             quiz: null,
             card: null,
             result: null,
@@ -290,12 +433,31 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
           set({
             sessions: msg.sessions,
             currentSessionId: msg.currentId,
+            sessionTitle: currentSession?.title || (msg.currentId ? get().sessionTitle : "MoeReview"),
           });
         }
         break;
       }
       case "favorites_update":
+        if (msg.sessionId && msg.sessionId !== get().currentSessionId) break;
         set({ favorites: msg.favorites });
+        break;
+      case "agent_status_update":
+        set((state) => ({
+          sessions: state.sessions.map((session) =>
+            session.id === msg.sessionId
+              ? {
+                  ...session,
+                  agentConnection: {
+                    ...(session.agentConnection ?? { status: "offline" as const }),
+                    status: msg.status,
+                    agentId: msg.agentId,
+                    lastSeenAt: msg.lastSeenAt,
+                  },
+                }
+              : session,
+          ),
+        }));
         break;
       default:
         break;
@@ -304,33 +466,62 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
 
   clearBoard: () =>
     set({
-      card: null,
-      quiz: null,
-      result: null,
       progress: null,
-      currentView: "empty",
+      ...pageToState(get().pages[get().currentPageIndex] ?? null),
     }),
 
   setSessions: (sessions, currentId) =>
     set({ sessions, currentSessionId: currentId }),
 
   goToPage: (index) => {
-    const pages = get().pages;
+    const state = get();
+    const pages = state.pages;
     if (pages.length === 0) return;
+    const leavingPage = pages[state.currentPageIndex];
+    if (leavingPage?.kind === "quiz") {
+      saveQuizDraft(state.currentSessionId, leavingPage.id, {
+        currentQuestionIndex: state.currentQuestionIndex,
+        userAnswers: state.userAnswers,
+      });
+    }
     const currentPageIndex = Math.min(Math.max(index, 0), pages.length - 1);
+    const nextPage = pages[currentPageIndex] ?? null;
+    const draft = nextPage?.kind === "quiz"
+      ? getQuizDraft(state.currentSessionId, nextPage.id)
+      : undefined;
+    if (nextPage) rememberReadingPage(state.currentSessionId, nextPage.id);
     set({
       currentPageIndex,
-      ...pageToState(pages[currentPageIndex] ?? null),
+      ...pageToState(nextPage, draft),
     });
   },
   prevPage: () => get().goToPage(get().currentPageIndex - 1),
   nextPage: () => get().goToPage(get().currentPageIndex + 1),
 
-  nextQuestion: () => set((s) => ({ currentQuestionIndex: s.currentQuestionIndex + 1 })),
-  prevQuestion: () =>
-    set((s) => ({ currentQuestionIndex: Math.max(0, s.currentQuestionIndex - 1) })),
-  setUserAnswer: (id, value) =>
-    set((s) => ({ userAnswers: { ...s.userAnswers, [id]: value } })),
+  nextQuestion: () => set((state) => {
+    const currentQuestionIndex = state.currentQuestionIndex + 1;
+    const page = state.pages[state.currentPageIndex];
+    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { currentQuestionIndex, userAnswers: state.userAnswers });
+    return { currentQuestionIndex };
+  }),
+  prevQuestion: () => set((state) => {
+    const currentQuestionIndex = Math.max(0, state.currentQuestionIndex - 1);
+    const page = state.pages[state.currentPageIndex];
+    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { currentQuestionIndex, userAnswers: state.userAnswers });
+    return { currentQuestionIndex };
+  }),
+  setUserAnswer: (id, value) => set((state) => {
+    const userAnswers = { ...state.userAnswers, [id]: value };
+    const page = state.pages[state.currentPageIndex];
+    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { currentQuestionIndex: state.currentQuestionIndex, userAnswers });
+    return { userAnswers };
+  }),
+  goToQuestion: (index) => set((state) => {
+    const currentQuestionIndex = Math.min(Math.max(index, 0), Math.max(0, (state.quiz?.questions.length ?? 1) - 1));
+    const page = state.pages[state.currentPageIndex];
+    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { currentQuestionIndex, userAnswers: state.userAnswers });
+    return { currentQuestionIndex };
+  }),
   addWrongAnswer: (item) => set((s) => ({ wrongAnswers: [...s.wrongAnswers, item] })),
   removeWrongAnswer: (index) =>
     set((s) => ({

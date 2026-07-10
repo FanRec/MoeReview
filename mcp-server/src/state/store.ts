@@ -1,13 +1,5 @@
 /**
- * State store: message queue + pending waiter.
- *
- * This is the SPIKE core. `waitForResponse` returns a Promise that does NOT
- * resolve immediately. It hangs until either:
- *   1. A WebSocket user-event arrives (instant wakeup), or
- *   2. The timeout elapses (returns whatever is queued, possibly empty).
- *
- * The MCP SDK tool handler returns Promise<ToolResult>, so holding this Promise
- * open effectively blocks the Agent call without busy-waiting.
+ * Per-session event queues used by wait_for_response / ask_choice.
  */
 
 import {
@@ -15,12 +7,10 @@ import {
   drainQueuedEvents,
   type QueuedUserEvent,
 } from "./persistence.js";
+import { getActiveSessionId, withSessionContext } from "./sessions.js";
 
-/** A single user action pushed from the browser via WebSocket. */
 export interface UserEvent extends QueuedUserEvent {
-  /** Event kind: `message` | `quiz_answer` | `feedback` | `quiz_action` | `review_request` | `session_switch` */
   event: string;
-  /** Free-form payload. For `message` it's `{ text }`; for `quiz_answer` it's `{ data }`, etc. */
   [key: string]: unknown;
 }
 
@@ -29,111 +19,105 @@ interface PendingWaiter {
   timer: NodeJS.Timeout;
 }
 
-/** Module-level state (single client / single session for now). */
-const messageQueue: UserEvent[] = [];
-let pendingWaiter: PendingWaiter | null = null;
+const queues = new Map<string, UserEvent[]>();
+const waiters = new Map<string, PendingWaiter>();
+const sessionTitles = new Map<string, string>();
 
-/** Session-level metadata. */
-const session = {
-  title: "Untitled session",
-  createdAt: Date.now(),
-};
+function getQueue(sessionId: string): UserEvent[] {
+  const existing = queues.get(sessionId);
+  if (existing) return existing;
+  const next: UserEvent[] = [];
+  queues.set(sessionId, next);
+  return next;
+}
 
-/**
- * Block until user events arrive or timeout elapses.
- *
- * - If the queue already has events, returns them immediately and clears it.
- * - Otherwise parks a Promise + a setTimeout. When `pushEvent` is called,
- *   the timer is cleared and the Promise resolves with the queued events.
- *
- * @param timeoutSeconds Max wait in seconds. Default 300.
- * @returns The batch of user events collected so far (may be empty on timeout).
- */
-export async function waitForResponse(timeoutSeconds = 300): Promise<UserEvent[]> {
-  const persisted = await drainQueuedEvents();
-  if (persisted.length > 0) {
-    return persisted as UserEvent[];
-  }
+export async function waitForResponse(timeoutSeconds = 300, sessionId = getActiveSessionId()): Promise<UserEvent[]> {
+  return withSessionContext(sessionId, async () => {
+    const persisted = await drainQueuedEvents();
+    if (persisted.length > 0) return persisted as UserEvent[];
 
-  // Fast path: events already queued.
-  if (messageQueue.length > 0) {
-    const batch = messageQueue.splice(0, messageQueue.length);
-    return batch;
-  }
+    const queue = getQueue(sessionId);
+    if (queue.length > 0) {
+      return queue.splice(0, queue.length);
+    }
 
-  // Slow path: hang until an event arrives, persisted queue changes, or timeout fires.
-  return new Promise<UserEvent[]>((resolve) => {
-    let poller: NodeJS.Timeout | null = null;
-    let done = false;
+    return new Promise<UserEvent[]>((resolve) => {
+      let poller: NodeJS.Timeout | null = null;
+      let done = false;
 
-    const finish = (messages: UserEvent[]) => {
-      if (done) return;
-      done = true;
-      if (poller) clearInterval(poller);
-      if (pendingWaiter) {
-        pendingWaiter = null;
-      }
-      resolve(messages);
-    };
+      const finish = (messages: UserEvent[]) => {
+        if (done) return;
+        done = true;
+        if (poller) clearInterval(poller);
+        waiters.delete(sessionId);
+        resolve(messages);
+      };
 
-    const timer = setTimeout(() => {
-      // Timeout: drain whatever is in the queue (could be empty).
-      const batch = messageQueue.splice(0, messageQueue.length);
-      void drainQueuedEvents()
-        .then((persistedBatch) => finish([...batch, ...(persistedBatch as UserEvent[])]))
-        .catch(() => finish(batch));
-    }, Math.max(1, timeoutSeconds) * 1000);
+      const timer = setTimeout(() => {
+        const memoryBatch = queue.splice(0, queue.length);
+        void drainQueuedEvents()
+          .then((persistedBatch) => finish([...memoryBatch, ...(persistedBatch as UserEvent[])]))
+          .catch(() => finish(memoryBatch));
+      }, Math.max(1, timeoutSeconds) * 1000);
 
-    poller = setInterval(() => {
-      void drainQueuedEvents()
-        .then((persistedBatch) => {
-          if (persistedBatch.length === 0) return;
-          clearTimeout(timer);
-          const memoryBatch = messageQueue.splice(0, messageQueue.length);
-          finish([...memoryBatch, ...(persistedBatch as UserEvent[])]);
-        })
-        .catch(() => {
-          // 轮询失败不结束等待,让 timeout 兜底。
-        });
-    }, 250);
+      poller = setInterval(() => {
+        void drainQueuedEvents()
+          .then((persistedBatch) => {
+            if (persistedBatch.length === 0) return;
+            clearTimeout(timer);
+            const memoryBatch = queue.splice(0, queue.length);
+            finish([...memoryBatch, ...(persistedBatch as UserEvent[])]);
+          })
+          .catch(() => {
+            // Let timeout be the fallback.
+          });
+      }, 250);
 
-    pendingWaiter = { resolve: finish, timer };
+      waiters.set(sessionId, { resolve: finish, timer });
+    });
   });
 }
 
-/**
- * Push a user event from the WebSocket. If a waiter is parked, wake it up
- * immediately (cancel its timer) and hand over the queued events.
- */
-export async function pushEvent(event: UserEvent): Promise<void> {
-  messageQueue.push(event);
-  if (pendingWaiter) {
-    const waiter = pendingWaiter;
-    pendingWaiter = null;
-    clearTimeout(waiter.timer);
-    const batch = messageQueue.splice(0, messageQueue.length);
-    waiter.resolve(batch);
-    return;
-  }
-
-  await appendQueuedEvent(event);
+export async function drainPendingMessages(sessionId = getActiveSessionId()): Promise<UserEvent[]> {
+  return withSessionContext(sessionId, async () => {
+    const queue = getQueue(sessionId);
+    const memoryBatch = queue.splice(0, queue.length);
+    const persistedBatch = await drainQueuedEvents();
+    return [...memoryBatch, ...(persistedBatch as UserEvent[])];
+  });
 }
 
-/** Whether a waiter is currently parked (useful for diagnostics). */
-export function hasPendingWaiter(): boolean {
-  return pendingWaiter !== null;
+export async function pushEvent(event: UserEvent, sessionId = getActiveSessionId()): Promise<void> {
+  return withSessionContext(sessionId, async () => {
+    const queue = getQueue(sessionId);
+
+    const waiter = waiters.get(sessionId);
+    if (waiter) {
+      queue.push({ ...event, sessionId });
+      waiters.delete(sessionId);
+      clearTimeout(waiter.timer);
+      waiter.resolve(queue.splice(0, queue.length));
+      return;
+    }
+
+    // No active waiter means this is a pending inbox message for a future Agent turn.
+    // Persist it only once; do not also keep an in-memory duplicate.
+    await appendQueuedEvent({ ...event, sessionId });
+  });
 }
 
-/** Number of events currently buffered in the queue. */
-export function queueLength(): number {
-  return messageQueue.length;
+export function hasPendingWaiter(sessionId = getActiveSessionId()): boolean {
+  return waiters.has(sessionId);
 }
 
-/** Session title getter/setter. */
-export function setSessionTitle(title: string): void {
-  session.title = title;
+export function queueLength(sessionId = getActiveSessionId()): number {
+  return getQueue(sessionId).length;
 }
 
-export function getSessionTitle(): string {
-  return session.title;
+export function setSessionTitle(title: string, sessionId = getActiveSessionId()): void {
+  sessionTitles.set(sessionId, title);
+}
+
+export function getSessionTitle(sessionId = getActiveSessionId()): string {
+  return sessionTitles.get(sessionId) ?? "Untitled session";
 }

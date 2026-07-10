@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useExamForgeStore } from "../store";
 import { useTheme } from "./useTheme";
+import { useWorkspaceStore } from "../workspaceStore";
 
 export function useGlobalHotkeys() {
   const toggleFocusMode = useExamForgeStore((s) => s.toggleFocusMode);
@@ -47,6 +48,7 @@ export function useGlobalHotkeys() {
 
       if (e.key === "f" || e.key === "F") {
         e.preventDefault();
+        if (!useExamForgeStore.getState().focusMode) useWorkspaceStore.getState().closeQa();
         toggleFocusMode();
       } else if (e.key === "d" || e.key === "D") {
         e.preventDefault();

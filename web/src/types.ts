@@ -123,6 +123,14 @@ export type Widget =
   | { type: "text"; content: string }
   | { type: "progress"; label: string; percent: number };
 
+export interface GuidancePanel {
+  title?: string;
+  content?: string;
+  tone?: "info" | "tip" | "warning" | "next_step";
+  nextActions?: string[];
+  updatedAt?: number;
+}
+
 /** ask_choice 模态框的载荷 */
 export interface ChoicePrompt {
   question: string;
@@ -137,6 +145,15 @@ export interface SessionMeta {
   created: number;
   /** 最后访问时间戳(毫秒) */
   last_access: number;
+  lastOpenedAt?: number;
+  lastAgentBoundAt?: number;
+  agentConnection?: {
+    status: "offline" | "idle" | "waiting" | "working" | "disconnected";
+    agentId?: string;
+    clientName?: string;
+    connectedAt?: number;
+    lastSeenAt?: number;
+  };
 }
 
 /**
@@ -146,14 +163,16 @@ export interface SessionMeta {
 export type ServerMessage =
   | { tool: "show_toast"; text: string; toastType?: ToastType }
   | { tool: "show_card"; title: string; content: string }
-  | { tool: "page_created"; page: LearningPage }
-  | { tool: "pages_created"; pages: LearningPage[] }
+  | { tool: "page_created"; sessionId?: string; page: LearningPage }
+  | { tool: "pages_created"; sessionId?: string; pages: LearningPage[] }
   | { tool: "pages_update"; pages: LearningPage[] }
+  | { tool: "session_pages_update"; sessionId: string; pages: LearningPage[] }
   | { tool: "set_progress"; percent: number; label?: string | null }
   | { tool: "set_session_title"; title: string }
   | { tool: "show_quiz"; mode: QuizMode; questions: QuizQuestion[] }
   | { tool: "show_result"; results: unknown[]; summary?: unknown }
   | { tool: "update_dashboard"; widgets: Widget[] }
+  | { tool: "guidance_update"; sessionId?: string; guidance: GuidancePanel }
   | { tool: "clear_board" }
   | { tool: "ask_choice"; question: string; options: string[] }
   | {
@@ -161,7 +180,14 @@ export type ServerMessage =
       sessions: SessionMeta[];
       currentId: string;
     }
-  | { tool: "favorites_update"; favorites: FavoriteItem[] };
+  | { tool: "favorites_update"; sessionId?: string; favorites: FavoriteItem[] }
+  | {
+      tool: "agent_status_update";
+      sessionId: string;
+      status: "offline" | "idle" | "waiting" | "working" | "disconnected";
+      agentId?: string;
+      lastSeenAt?: number;
+    };
 
 /** Client -> Server 事件 */
 export type ClientEvent = { event: string } & Record<string, unknown>;
@@ -190,6 +216,7 @@ export interface FavoriteItem {
 
 /** 即时问答对话中的一条消息 */
 export interface QuickQaMessage {
+  id?: string;
   /** 角色:user / assistant */
   role: "user" | "assistant";
   /** 文本内容 */

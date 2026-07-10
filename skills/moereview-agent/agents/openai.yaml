@@ -1,0 +1,4 @@
+interface:
+  display_name: "MoeReview Agent"
+  short_description: "Use MoeReview Hub/MCP tools without constraining teaching style."
+  default_prompt: "Use $moereview-agent to connect your teaching workflow to MoeReview pages, sessions, waiting states, and side guidance."

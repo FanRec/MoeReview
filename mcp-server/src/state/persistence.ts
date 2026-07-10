@@ -27,7 +27,7 @@
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { getCurrentSessionId } from "./sessions.js";
+import { ensureSession, getActiveSessionId } from "./sessions.js";
 
 /** 根数据目录:~/.examforge */
 const EXAMFORGE_DIR = join(homedir(), ".examforge");
@@ -38,6 +38,7 @@ const SESSION_FILES: Record<string, unknown> = {
   "favorites.json": [],
   "highlights.json": {},
   "dashboard.json": {},
+  "guidance.json": {},
   "qa_memory.json": [],
   "quiz_history.json": [],
   "card_cache.json": [],
@@ -124,8 +125,8 @@ export type QueuedUserEvent = Record<string, unknown> & { event: string };
  * 会话 id 来自 sessions.ts 的 getCurrentSessionId(),切换会话后自动指向新目录。
  * @param file 文件名,如 "wrong_answers.json"
  */
-export function getDataPath(file: string): string {
-  return join(EXAMFORGE_DIR, "sessions", getCurrentSessionId(), file);
+export function getDataPath(file: string, sessionId = getActiveSessionId()): string {
+  return join(EXAMFORGE_DIR, "sessions", sessionId, file);
 }
 
 /**
@@ -133,8 +134,8 @@ export function getDataPath(file: string): string {
  * 数组型文件默认返回空数组,对象型文件默认返回空对象。
  * @param file 文件名
  */
-export async function readData<T>(file: string): Promise<T> {
-  const filePath = getDataPath(file);
+export async function readData<T>(file: string, sessionId = getActiveSessionId()): Promise<T> {
+  const filePath = getDataPath(file, sessionId);
   try {
     const raw = await fs.readFile(filePath, "utf-8");
     return JSON.parse(raw) as T;
@@ -150,8 +151,9 @@ export async function readData<T>(file: string): Promise<T> {
  * @param file 文件名
  * @param data 要序列化的数据
  */
-export async function writeData<T>(file: string, data: T): Promise<void> {
-  const filePath = getDataPath(file);
+export async function writeData<T>(file: string, data: T, sessionId = getActiveSessionId()): Promise<void> {
+  await ensureSession(sessionId);
+  const filePath = getDataPath(file, sessionId);
   const tmpPath = `${filePath}.tmp`;
   const raw = JSON.stringify(data, null, 2);
   await fs.writeFile(tmpPath, raw, "utf-8");
@@ -165,7 +167,8 @@ export async function writeData<T>(file: string, data: T): Promise<void> {
  */
 export async function initStorage(): Promise<void> {
   // 创建当前会话目录(递归创建)
-  const sessionDir = join(EXAMFORGE_DIR, "sessions", getCurrentSessionId());
+  await ensureSession("default");
+  const sessionDir = join(EXAMFORGE_DIR, "sessions", "default");
   await fs.mkdir(sessionDir, { recursive: true });
 
   // 确保 config.json 存在
@@ -178,7 +181,7 @@ export async function initStorage(): Promise<void> {
 
   // 确保所有会话级数据文件存在(已存在则跳过)
   for (const [file, defaultContent] of Object.entries(SESSION_FILES)) {
-    const filePath = getDataPath(file);
+    const filePath = getDataPath(file, "default");
     try {
       await fs.access(filePath);
     } catch {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  BookOpenText,
   Bookmark,
   ChevronDown,
   Library,
@@ -12,11 +13,13 @@ import {
 import { useExamForgeStore } from "../store";
 import type { ClientEvent } from "../types";
 import { FavoritesView } from "./FavoritesView";
+import { LearningNotesView } from "./LearningNotesView";
+import { MarkdownRenderer } from "./MarkdownRenderer";
 import { SessionList } from "./SessionList";
 import { WidgetRenderer } from "./WidgetRenderer";
 import { WrongAnswersView } from "./WrongAnswersView";
 
-type SidebarTab = "dashboard" | "wrong" | "favorites";
+type SidebarTab = "dashboard" | "wrong" | "favorites" | "notes";
 
 interface SidebarProps {
   sendEvent: (event: ClientEvent) => void;
@@ -26,6 +29,7 @@ const TABS = [
   { key: "dashboard" as const, label: "学习概览", icon: Sparkles },
   { key: "wrong" as const, label: "错题", icon: XCircle },
   { key: "favorites" as const, label: "收藏", icon: Bookmark },
+  { key: "notes" as const, label: "笔记", icon: BookOpenText },
 ];
 
 export function Sidebar({ sendEvent }: SidebarProps) {
@@ -33,6 +37,7 @@ export function Sidebar({ sendEvent }: SidebarProps) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const dashboardWidgets = useExamForgeStore((s) => s.dashboardWidgets);
+  const guidance = useExamForgeStore((s) => s.guidance);
   const wrongCount = useExamForgeStore((s) => s.wrongAnswers.length);
   const favoritesCount = useExamForgeStore((s) => s.favorites.length);
   const sessions = useExamForgeStore((s) => s.sessions);
@@ -130,6 +135,24 @@ export function Sidebar({ sendEvent }: SidebarProps) {
         <div className="library-content">
           {activeTab === "dashboard" && (
             <div className="sidebar-dashboard">
+              {guidance?.content && (
+                <section className={`guidance-panel guidance-${guidance.tone ?? "info"}`}>
+                  <div className="guidance-panel-head">
+                    <Sparkles size={16} />
+                    <strong>{guidance.title?.trim() || "Agent guidance"}</strong>
+                  </div>
+                  <div className="guidance-panel-body">
+                    <MarkdownRenderer content={guidance.content} />
+                  </div>
+                  {guidance.nextActions && guidance.nextActions.length > 0 && (
+                    <ul className="guidance-actions">
+                      {guidance.nextActions.map((action, index) => (
+                        <li key={`${action}-${index}`}>{action}</li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
               {dashboardWidgets.length > 0 ? dashboardWidgets.map((widget, index) => (
                 <WidgetRenderer widget={widget} key={index} index={index} />
               )) : (
@@ -142,7 +165,8 @@ export function Sidebar({ sendEvent }: SidebarProps) {
             </div>
           )}
           {activeTab === "wrong" && <WrongAnswersView sendEvent={sendEvent} />}
-          {activeTab === "favorites" && <FavoritesView sendEvent={sendEvent} />}
+          {activeTab === "favorites" && <FavoritesView sendEvent={sendEvent} onNavigate={() => setPanelOpen(false)} />}
+          {activeTab === "notes" && <LearningNotesView onNavigate={() => setPanelOpen(false)} />}
         </div>
       </section>
 

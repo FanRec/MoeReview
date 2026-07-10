@@ -8,13 +8,14 @@
  */
 
 import { useEffect, useState } from "react";
-import { Eye, EyeOff, X } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, LoaderCircle, X } from "lucide-react";
 import type { QuickQaConfig } from "../types";
 import {
   DEFAULT_QUICK_QA_CONFIG,
   clearQuickQaConfig,
   loadQuickQaConfig,
   saveQuickQaConfig,
+  testQuickQaConnection,
 } from "../services/quickQa";
 
 interface QuickQaSettingsProps {
@@ -37,6 +38,8 @@ export function QuickQaSettings({
   const [systemPrompt, setSystemPrompt] = useState("");
   const [memory, setMemory] = useState(true);
   const [showKey, setShowKey] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   // 打开时从 localStorage 读取最新配置回填
   useEffect(() => {
@@ -49,6 +52,7 @@ export function QuickQaSettings({
     // 兼容旧配置(无 memory 字段默认 true)
     setMemory(cfg.memory === false ? false : true);
     setShowKey(false);
+    setTestResult(null);
   }, [open]);
 
   // Esc 关闭
@@ -84,6 +88,27 @@ export function QuickQaSettings({
     setSystemPrompt("");
     setMemory(true);
     onConfigChange?.({ ...DEFAULT_QUICK_QA_CONFIG, apiKey: "" });
+  };
+
+  const currentConfig = (): QuickQaConfig => ({
+    baseUrl: baseUrl.trim() || DEFAULT_QUICK_QA_CONFIG.baseUrl,
+    apiKey: apiKey.trim(),
+    model: model.trim() || DEFAULT_QUICK_QA_CONFIG.model,
+    systemPrompt: systemPrompt.trim() || undefined,
+    memory,
+  });
+
+  const handleTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      await testQuickQaConnection(currentConfig());
+      setTestResult({ ok: true, message: "连接成功，模型可以正常响应。" });
+    } catch (error) {
+      setTestResult({ ok: false, message: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setTesting(false);
+    }
   };
 
   return (
@@ -215,12 +240,26 @@ export function QuickQaSettings({
           </button>
           <button
             type="button"
+            className="qa-settings-btn qa-settings-btn-ghost"
+            onClick={() => void handleTest()}
+            disabled={testing}
+          >
+            {testing ? <LoaderCircle size={15} className="spin" /> : <CheckCircle2 size={15} />}
+            测试连接
+          </button>
+          <button
+            type="button"
             className="qa-settings-btn qa-settings-btn-primary"
             onClick={handleSave}
           >
             保存
           </button>
         </div>
+        {testResult && (
+          <p className={`qa-connection-result${testResult.ok ? " is-ok" : " is-error"}`} role="status">
+            {testResult.message}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { useExamForgeStore } from "../store";
 import { useTheme } from "../hooks/useTheme";
 import { Focus, Maximize2, Moon, Pause, Play, RotateCcw, Sun } from "lucide-react";
+import { useWorkspaceStore } from "../workspaceStore";
 
 /** 把秒数格式化为 mm:ss */
 function formatTime(seconds: number): string {
@@ -133,19 +134,31 @@ export function TopBar() {
   const connectionStatus = useExamForgeStore((s) => s.connectionStatus);
   const agentThinking = useExamForgeStore((s) => s.agentThinking);
   const sessionTitle = useExamForgeStore((s) => s.sessionTitle);
+  const currentSessionId = useExamForgeStore((s) => s.currentSessionId);
+  const currentSession = useExamForgeStore((s) =>
+    s.sessions.find((session) => session.id === s.currentSessionId),
+  );
   const focusMode = useExamForgeStore((s) => s.focusMode);
   const toggleFocusMode = useExamForgeStore((s) => s.toggleFocusMode);
+  const closeQa = useWorkspaceStore((s) => s.closeQa);
   const { resolvedTheme, toggleTheme } = useTheme();
 
   // 连接状态优先于 agentThinking:connecting/disconnected 时显示连接状态
+  const agentStatus = currentSession?.agentConnection?.status ?? "offline";
   const status: StatusMeta =
     connectionStatus === "connecting"
-      ? { text: "连接中...", className: "status connecting" }
+      ? { text: "连接 Hub 中...", className: "status connecting" }
       : connectionStatus === "disconnected"
-        ? { text: "未连接", className: "status disconnected" }
-        : agentThinking
-          ? { text: "Agent 正在思考...", className: "status thinking" }
-          : { text: "已连接", className: "status connected" };
+        ? { text: "Hub 未连接", className: "status disconnected" }
+        : !currentSessionId
+          ? { text: "Hub 已连接 · 欢迎页", className: "status connected" }
+          : agentStatus === "waiting"
+            ? { text: "Agent 等待回复", className: "status thinking" }
+            : agentStatus === "working" || agentThinking
+              ? { text: "Agent 生成中", className: "status thinking" }
+              : agentStatus === "idle"
+                ? { text: "Agent 空闲 · 可留言", className: "status connected" }
+                : { text: "历史回看 · 未连接 Agent", className: "status disconnected" };
 
   return (
     <header className="topbar">
@@ -161,7 +174,10 @@ export function TopBar() {
         <button
           type="button"
           className={`topbar-icon-btn${focusMode ? " active" : ""}`}
-          onClick={toggleFocusMode}
+          onClick={() => {
+            if (!focusMode) closeQa();
+            toggleFocusMode();
+          }}
           title={focusMode ? "退出专注模式 (F)" : "进入专注模式 (F)"}
           aria-label="切换专注模式"
           aria-pressed={focusMode}

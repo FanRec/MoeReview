@@ -35,7 +35,29 @@ export function formatAnswer(
   if (type === "choice") {
     const idx = typeof answer === "number" ? answer : Number(answer);
     const opts = (options as string[]) ?? [];
-    return opts[idx] ?? String(answer);
+    const label = Number.isInteger(idx) && idx >= 0 ? String.fromCharCode(65 + idx) : String(answer);
+    return opts[idx] !== undefined ? `${label}. ${String(opts[idx])}` : `选项 ${label}`;
   }
   return String(answer);
+}
+
+export function formatQuestionContext(question: {
+  type: "choice" | "fill" | "short_answer" | "code";
+  question: string;
+  options?: unknown[];
+  language?: string;
+}): string {
+  const labels = {
+    choice: "选择题",
+    fill: "填空题",
+    short_answer: "简答题",
+    code: "编程题",
+  } as const;
+  const lines = [`题型：${labels[question.type]}`, `题目：${question.question}`];
+  if (question.type === "choice" && question.options?.length) {
+    lines.push("选项：");
+    question.options.forEach((option, index) => lines.push(`${String.fromCharCode(65 + index)}. ${String(option)}`));
+  }
+  if (question.type === "code" && question.language) lines.push(`语言：${question.language}`);
+  return lines.join("\n");
 }
