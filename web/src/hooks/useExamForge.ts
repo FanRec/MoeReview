@@ -201,6 +201,8 @@ export function useExamForge() {
     const payload = sessionId && !event.sessionId ? { ...event, sessionId } : event;
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify(payload));
+    } else {
+      return false;
     }
     if (event.event === "message" && typeof payload.sessionId === "string") {
       const pendingSessionId = payload.sessionId;
@@ -212,6 +214,7 @@ export function useExamForge() {
         }
       }, 300_000);
     }
+    return true;
   }, []);
 
   const connectionStatus = useExamForgeStore((s) => s.connectionStatus);

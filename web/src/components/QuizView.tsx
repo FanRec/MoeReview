@@ -9,9 +9,10 @@
  * 答案可见性:每题可"查看答案"(发 peek_answer,不提交),"不会直接看解析"(发 give_up,入错题本)。
  * 快捷键(sequential):1-9/a-d 选选项、Enter 提交、Shift+Enter 查看答案、→↓ 下一题、←↑ 上一题。
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Quote, Star } from "lucide-react";
+import { toast } from "sonner";
 import { useExamForgeStore } from "../store";
 import { useWorkspaceStore } from "../workspaceStore";
 import type { ClientEvent, QuizQuestion } from "../types";
@@ -23,14 +24,24 @@ import { ShortAnswerQuestion } from "./quiz/ShortAnswerQuestion";
 
 interface QuizViewProps {
   /** 发送事件到后端的回调(由 useExamForge 提供) */
-  sendEvent: (event: ClientEvent) => void;
+  sendEvent: (event: ClientEvent) => boolean | void;
 }
+
+type QuizDeliveryNotice = {
+  tone: "saved" | "sent" | "warning" | "error";
+  text: string;
+};
 
 export function QuizView({ sendEvent }: QuizViewProps) {
   const quiz = useExamForgeStore((s) => s.quiz);
   const currentQuestionIndex = useExamForgeStore((s) => s.currentQuestionIndex);
   const userAnswers = useExamForgeStore((s) => s.userAnswers);
   const favorites = useExamForgeStore((s) => s.favorites);
+  const connectionStatus = useExamForgeStore((s) => s.connectionStatus);
+  const currentSessionId = useExamForgeStore((s) => s.currentSessionId);
+  const currentSession = useExamForgeStore((s) =>
+    s.sessions.find((session) => session.id === s.currentSessionId),
+  );
   const nextQuestion = useExamForgeStore((s) => s.nextQuestion);
   const prevQuestion = useExamForgeStore((s) => s.prevQuestion);
   const setUserAnswer = useExamForgeStore((s) => s.setUserAnswer);
@@ -43,6 +54,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
   const [submitted, setSubmitted] = useState(false);
   const [feedback, setFeedback] = useState<boolean | null>(null);
   const [peeking, setPeeking] = useState(false);
+  const [deliveryNotice, setDeliveryNotice] = useState<QuizDeliveryNotice | null>(null);
   // batch:每题答案可见性
   const [peekIds, setPeekIds] = useState<Record<string, boolean>>({});
 
@@ -51,22 +63,60 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     setSubmitted(false);
     setFeedback(null);
     setPeeking(false);
+    setDeliveryNotice(null);
   }, [currentQuestionIndex, quiz]);
 
   const questions = quiz?.questions ?? [];
   const currentQ = questions[currentQuestionIndex];
   const isLast = currentQuestionIndex >= questions.length - 1;
+  const agentStatus = currentSession?.agentConnection?.status ?? "offline";
+  const agentCanReceive = ["idle", "waiting", "working"].includes(agentStatus);
 
   /** 把所有答案发给后端 */
-  const finishAll = () => {
-    sendEvent({ event: "quiz_answer", data: userAnswers });
-  };
+  const finishAll = useCallback((): boolean => {
+    if (connectionStatus !== "connected") {
+      const text = "提交失败：Hub 未连接。请等顶部状态恢复后再提交。";
+      setDeliveryNotice({ tone: "error", text });
+      toast.error(text);
+      return false;
+    }
+
+    if (!currentSessionId) {
+      const text = "提交失败：当前没有绑定会话。请先选择或接管一个会话。";
+      setDeliveryNotice({ tone: "error", text });
+      toast.error(text);
+      return false;
+    }
+
+    const sent = sendEvent({ event: "quiz_answer", data: userAnswers });
+    if (sent === false) {
+      const text = "提交失败：Hub 连接已断开，答案没有发出。请等恢复连接后再提交。";
+      setDeliveryNotice({ tone: "error", text });
+      toast.error(text);
+      return false;
+    }
+
+    if (!agentCanReceive) {
+      const text = "答案已送达 Hub，但当前会话没有在线 Agent。需要回 Agent 那边唤醒或重新接管后处理。";
+      setDeliveryNotice({ tone: "warning", text });
+      toast.warning(text);
+      return true;
+    }
+
+    const text = agentStatus === "working"
+      ? "答案已送达 Hub，Agent 正在处理；如果本轮没读取，会在下一轮继续可见。"
+      : "答案已送达 Hub，等待 Agent 处理。";
+    setDeliveryNotice({ tone: "sent", text });
+    toast.success(text);
+    return true;
+  }, [agentCanReceive, agentStatus, connectionStatus, currentSessionId, sendEvent, userAnswers]);
 
   /** 进入下一题,最后一题则提交全部 */
   const goToNext = () => {
     if (isLast) {
       finishAll();
     } else {
+      setDeliveryNotice({ tone: "saved", text: "本题答案已保存，完成全部题目后会统一提交给 Agent。" });
       nextQuestion();
     }
   };
@@ -89,6 +139,10 @@ export function QuizView({ sendEvent }: QuizViewProps) {
       const correct = judgeChoice(ua, currentQ.answer);
       setFeedback(correct);
       setSubmitted(true);
+      setDeliveryNotice({
+        tone: "saved",
+        text: isLast ? "本题已判定。点击“完成”后会把整套答案提交给 Agent。" : "本题已判定并保存，稍后进入下一题。",
+      });
       if (!correct) {
         addWrongAnswer({
           question: currentQ.question,
@@ -105,6 +159,10 @@ export function QuizView({ sendEvent }: QuizViewProps) {
       const correct = judgeFill(ua, currentQ.answer);
       setFeedback(correct);
       setSubmitted(true);
+      setDeliveryNotice({
+        tone: "saved",
+        text: isLast ? "本题已判定。点击“完成”后会把整套答案提交给 Agent。" : "本题已判定并保存，稍后进入下一题。",
+      });
       if (!correct) {
         addWrongAnswer({
           question: currentQ.question,
@@ -254,13 +312,14 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     if (!submitted || feedback === null) return;
     const timer = setTimeout(() => {
       if (isLast) {
-        sendEvent({ event: "quiz_answer", data: userAnswers });
+        finishAll();
       } else {
+        setDeliveryNotice({ tone: "saved", text: "本题答案已保存，完成全部题目后会统一提交给 Agent。" });
         nextQuestion();
       }
     }, 2000);
     return () => clearTimeout(timer);
-  }, [submitted, feedback, isLast, userAnswers, nextQuestion, sendEvent]);
+  }, [submitted, feedback, isLast, nextQuestion, finishAll]);
 
   if (!quiz || questions.length === 0 || !currentQ) return null;
 
@@ -341,6 +400,11 @@ export function QuizView({ sendEvent }: QuizViewProps) {
             </div>
           )}
           {peeking && renderAnswerReveal(currentQ)}
+          {deliveryNotice && (
+            <div className={`q-delivery q-delivery-${deliveryNotice.tone}`} role="status" aria-live="polite">
+              {deliveryNotice.text}
+            </div>
+          )}
 
           <div className="q-actions">
             <button
@@ -414,11 +478,16 @@ export function QuizView({ sendEvent }: QuizViewProps) {
         <button
           type="button"
           className="q-btn q-btn-primary"
-          onClick={() => sendEvent({ event: "quiz_answer", data: userAnswers })}
+          onClick={finishAll}
         >
           提交全部
         </button>
       </div>
+      {deliveryNotice && (
+        <div className={`q-delivery q-delivery-${deliveryNotice.tone}`} role="status" aria-live="polite">
+          {deliveryNotice.text}
+        </div>
+      )}
     </div>
   );
 }
