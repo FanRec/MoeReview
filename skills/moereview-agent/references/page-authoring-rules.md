@@ -57,3 +57,5 @@ Each durable page should have:
 - a useful summary;
 - one main purpose;
 - enough context to be understood later without opening the Agent chat.
+
+For normal card/mixed pages, the page body must be Markdown text directly. Do not put JSON, page objects, or stringified `{ "title": "...", "content": "..." }` wrappers into the body. The title belongs in the tool's `title` field, and the readable page text belongs in `content`.

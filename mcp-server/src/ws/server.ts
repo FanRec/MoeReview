@@ -411,6 +411,7 @@ async function callTool(agent: AgentClient, body: Record<string, unknown>): Prom
     "list_sessions",
     "get_connection_status",
     "get_binding_status",
+    "prepare_turn",
     "show_toast",
   ]);
   if (!agent.boundSessionId && !unboundTools.has(tool)) {

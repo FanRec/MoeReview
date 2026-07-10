@@ -107,7 +107,7 @@ interface TopBarProps {
 
 export function TopBar({ sendEvent }: TopBarProps) {
   const connectionStatus = useExamForgeStore((s) => s.connectionStatus);
-  const agentThinking = useExamForgeStore((s) => s.agentThinking);
+  const agentPendingSessions = useExamForgeStore((s) => s.agentPendingSessions);
   const sessionTitle = useExamForgeStore((s) => s.sessionTitle);
   const currentSessionId = useExamForgeStore((s) => s.currentSessionId);
   const sessions = useExamForgeStore((s) => s.sessions);
@@ -151,6 +151,7 @@ export function TopBar({ sendEvent }: TopBarProps) {
   }
 
   const agentStatus = currentSession?.agentConnection?.status ?? "offline";
+  const currentAgentPending = Boolean(currentSessionId && agentPendingSessions[currentSessionId]);
   const status: StatusMeta =
     connectionStatus === "connecting"
       ? { text: "连接 Hub 中...", className: "status connecting" }
@@ -160,7 +161,7 @@ export function TopBar({ sendEvent }: TopBarProps) {
           ? { text: "Hub 已连接 · 欢迎页", className: "status connected" }
           : agentStatus === "waiting"
             ? { text: "Agent 等待回复", className: "status thinking" }
-            : agentStatus === "working" || agentThinking
+            : agentStatus === "working" || currentAgentPending
               ? { text: "Agent 生成中", className: "status thinking" }
               : agentStatus === "idle"
                 ? { text: "Agent 空闲 · 可留言", className: "status connected" }

@@ -93,6 +93,10 @@ function resolvePageIndex(pages: LearningPage[], sessionId: string, preferredPag
   return 0;
 }
 
+function visiblePages(pages: LearningPage[]): LearningPage[] {
+  return pages.filter((page) => page.status !== "superseded");
+}
+
 export function rememberReadingPage(sessionId: string, pageId: string): void {
   const current = loadReadingLocations()[sessionId] ?? { scrollTops: {} };
   saveReadingLocation(sessionId, { ...current, lastPageId: pageId });
@@ -199,6 +203,7 @@ interface ExamForgeState {
   guidance: GuidancePanel | null;
   /** Agent 是否在处理中(收到工具消息后置 true,用户发送事件后置 false) */
   agentThinking: boolean;
+  agentPendingSessions: Record<string, number>;
   /** ask_choice 模态框的当前提示(null 表示不显示) */
   choicePrompt: ChoicePrompt | null;
   /** 专注模式(隐藏侧边栏,主内容区全宽) */
@@ -241,6 +246,7 @@ interface ExamForgeState {
 
   /** 设置 Agent 思考状态 */
   setAgentThinking: (thinking: boolean) => void;
+  setAgentPending: (sessionId: string, pending: boolean) => void;
   /** 切换专注模式 */
   toggleFocusMode: () => void;
   /** 下一题(sequential) */
@@ -271,6 +277,7 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
   dashboardWidgets: [],
   guidance: null,
   agentThinking: false,
+  agentPendingSessions: {},
   choicePrompt: null,
   focusMode: false,
   pages: [],
@@ -291,6 +298,8 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
     switch (msg.tool) {
       case "page_created": {
         if (msg.sessionId && msg.sessionId !== get().currentSessionId) break;
+        if (msg.page.status === "superseded") break;
+        get().setAgentPending(msg.sessionId ?? get().currentSessionId, false);
         const pages = [...get().pages, msg.page];
         const state = get();
         const currentPageIndex = state.currentPageIndex >= 0 ? state.currentPageIndex : pages.length - 1;
@@ -306,13 +315,14 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
       }
       case "page_revised": {
         if (msg.sessionId && msg.sessionId !== get().currentSessionId) break;
+        get().setAgentPending(msg.sessionId ?? get().currentSessionId, false);
         const state = get();
-        const pages = [
+        const pages = visiblePages([
           ...state.pages.map((page) =>
             page.id === msg.supersedesPageId ? { ...page, status: "superseded" as const } : page,
           ),
           msg.page,
-        ];
+        ]);
         const currentPageIndex = pages.length - 1;
         rememberReadingPage(state.currentSessionId, msg.page.id);
         set({
@@ -322,11 +332,29 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
         });
         break;
       }
-      case "pages_created": {
+      case "page_superseded": {
         if (msg.sessionId && msg.sessionId !== get().currentSessionId) break;
         const state = get();
+        const currentPage = state.pages[state.currentPageIndex];
+        const pages = state.pages.filter((page) => page.id !== msg.pageId);
+        const currentPageIndex = currentPage?.id === msg.pageId
+          ? Math.min(state.currentPageIndex, pages.length - 1)
+          : pages.findIndex((page) => page.id === currentPage?.id);
+        const page = pages[currentPageIndex] ?? null;
+        if (page) rememberReadingPage(state.currentSessionId, page.id);
+        set({
+          pages,
+          currentPageIndex,
+          ...pageToState(page),
+        });
+        break;
+      }
+      case "pages_created": {
+        if (msg.sessionId && msg.sessionId !== get().currentSessionId) break;
+        get().setAgentPending(msg.sessionId ?? get().currentSessionId, false);
+        const state = get();
         const previousLength = state.pages.length;
-        const pages = [...state.pages, ...msg.pages];
+        const pages = visiblePages([...state.pages, ...msg.pages]);
         const currentPageIndex = previousLength > 0 && state.currentPageIndex >= 0
           ? Math.min(state.currentPageIndex, pages.length - 1)
           : resolvePageIndex(pages, state.currentSessionId, msg.pages[0]?.id);
@@ -346,7 +374,7 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
           set({ pages: [], currentPageIndex: -1, currentView: "empty", card: null, quiz: null, result: null });
           break;
         }
-        const pages = msg.pages;
+        const pages = visiblePages(msg.pages);
         const currentPage = state.pages[state.currentPageIndex];
         const currentPageStillExists = currentPage ? pages.some((page) => page.id === currentPage.id) : false;
         const currentPageIndex = currentPageStillExists
@@ -365,7 +393,7 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
       case "session_pages_update": {
         const state = get();
         if (msg.sessionId !== state.currentSessionId) break;
-        const pages = msg.pages;
+        const pages = visiblePages(msg.pages);
         const currentPage = state.pages[state.currentPageIndex];
         const currentPageStillExists = currentPage ? pages.some((page) => page.id === currentPage.id) : false;
         const currentPageIndex = currentPageStillExists
@@ -382,15 +410,18 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
         break;
       }
       case "show_card":
+        get().setAgentPending(get().currentSessionId, false);
         set({ card: { title: msg.title, content: msg.content }, currentView: "card" });
         break;
       case "show_quiz": {
+        get().setAgentPending(get().currentSessionId, false);
         // 收到新 quiz:重置做题状态(保留错题本)
         const quiz: Quiz = { mode: msg.mode, questions: msg.questions };
         get().resetQuiz(quiz);
         break;
       }
       case "show_result":
+        get().setAgentPending(get().currentSessionId, false);
         set({
           result: {
             results: msg.results as ResultItem[],
@@ -406,10 +437,12 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
         set({ sessionTitle: msg.title });
         break;
       case "update_dashboard":
+        get().setAgentPending(get().currentSessionId, false);
         set({ dashboardWidgets: msg.widgets });
         break;
       case "guidance_update":
         if (msg.sessionId && msg.sessionId !== get().currentSessionId) break;
+        get().setAgentPending(msg.sessionId ?? get().currentSessionId, false);
         set({ guidance: msg.guidance && Object.keys(msg.guidance).length > 0 ? msg.guidance : null });
         break;
       case "clear_board":
@@ -419,6 +452,7 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
         });
         break;
       case "ask_choice":
+        get().setAgentPending(get().currentSessionId, false);
         // 弹出 ask_choice 模态框,等待用户在 ChoiceModal 中选择
         set({
           choicePrompt: { question: msg.question, options: msg.options },
@@ -463,6 +497,9 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
         set({ favorites: msg.favorites });
         break;
       case "agent_status_update":
+        if (msg.status === "waiting" || msg.status === "offline" || msg.status === "disconnected") {
+          get().setAgentPending(msg.sessionId, false);
+        }
         set((state) => ({
           sessions: state.sessions.map((session) =>
             session.id === msg.sessionId
@@ -576,5 +613,20 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
     }),
   clearChoice: () => set({ choicePrompt: null }),
   setAgentThinking: (thinking) => set({ agentThinking: thinking }),
+  setAgentPending: (sessionId, pending) => {
+    if (!sessionId) return;
+    set((state) => {
+      const agentPendingSessions = { ...state.agentPendingSessions };
+      if (pending) {
+        agentPendingSessions[sessionId] = Date.now();
+      } else {
+        delete agentPendingSessions[sessionId];
+      }
+      return {
+        agentPendingSessions,
+        agentThinking: Object.keys(agentPendingSessions).length > 0,
+      };
+    });
+  },
   toggleFocusMode: () => set((s) => ({ focusMode: !s.focusMode })),
 }));

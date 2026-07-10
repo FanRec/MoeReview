@@ -3,6 +3,7 @@ import type { ToolHandler } from "./types.js";
 import {
   createSession,
   listSessions,
+  readMeta,
   updateAgentConnection,
   withSessionContext,
 } from "../state/sessions.js";
@@ -25,6 +26,55 @@ function makeId(prefix: string): string {
 }
 
 export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHandler }> = {
+  prepare_turn: {
+    schema: z.object({
+      drainPending: z.boolean().optional().describe("Drain queued Web UI messages. Defaults to true when bound."),
+      includeSnapshot: z.boolean().optional().describe("Include a compact session snapshot. Defaults to true when bound."),
+      snapshotLimit: z.number().int().positive().max(20).optional().describe("Number of recent items in the compact snapshot."),
+    }),
+    handler: async (args) => {
+      const ctx = getAgentContext();
+      if (!ctx) return { ok: false, bound: false, error: "prepare_turn must run through MoeReview Hub" };
+
+      const binding = ctx.conversationKey ? await getConversationBinding(ctx.conversationKey) : null;
+      const bound = Boolean(ctx.boundSessionId && binding && binding.status === "active");
+      if (!bound || !ctx.boundSessionId) {
+        return {
+          ok: true,
+          bound: false,
+          agent: ctx,
+          binding,
+          pending: { messages: [], count: 0 },
+          snapshot: null,
+          instruction: "Bind first with create_conversation_binding for new work or claim_session when the user provides a claim code.",
+        };
+      }
+
+      const sessionId = ctx.boundSessionId;
+      const [session, messages, snapshot] = await Promise.all([
+        readMeta(sessionId),
+        args.drainPending === false ? Promise.resolve([]) : drainPendingMessages(sessionId),
+        args.includeSnapshot === false
+          ? Promise.resolve(null)
+          : buildSessionSnapshot(sessionId, (args.snapshotLimit as number | undefined) ?? 3),
+      ]);
+
+      return {
+        ok: true,
+        bound: true,
+        agent: ctx,
+        binding,
+        session,
+        pending: { messages, count: messages.length },
+        snapshot,
+        instruction:
+          messages.length > 0
+            ? "Handle pending Web UI messages before creating new pages."
+            : "Continue the current task. Use update_workspace for batched UI updates when possible.",
+      };
+    },
+  },
+
   create_conversation_binding: {
     schema: z.object({
       title: z.string().optional(),

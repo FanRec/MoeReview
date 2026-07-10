@@ -272,6 +272,28 @@ skills/moereview-agent/SKILL.md
 
 这类工作区默认指令能减少每次手动输入 `Use $moereview-agent` 的次数。
 
+### 性能优化工具
+
+为了减少 MCP 往返，Agent 应优先使用两个聚合工具：
+
+- `prepare_turn`：一次返回绑定状态、pending Web 消息和轻量 session snapshot，替代常见的 `get_binding_status` + `get_pending_messages` + 小范围 `get_session_snapshot`。
+- `update_workspace`：一次批量更新普通 pages、guidance、progress、toast、dashboard，替代多次 `show_card/create_pages` + `set_guidance_panel` + `set_progress`。
+
+推荐普通学习轮次：
+
+```text
+prepare_turn
+update_workspace
+```
+
+测验和批改仍然使用专用工具：
+
+```text
+show_quiz
+enter_standby
+show_result
+```
+
 ### 结果页与修正工具
 
 `show_result` 是 MoeReview 的专用结果页工具，不是普通文本页。Agent 必须传结构化逐题结果，Hub 会根据逐题字段自动计算正确率。

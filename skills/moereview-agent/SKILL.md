@@ -9,13 +9,13 @@ Use MoeReview as the primary learning workspace interface, not as a teaching-met
 
 ## Operating Rules
 
-1. Start each Agent turn by calling `get_binding_status`, then `get_pending_messages` only when already bound.
+1. Start each Agent turn by calling `prepare_turn` when available. It replaces separate `get_binding_status`, `get_pending_messages`, and light snapshot reads.
 2. Bind the Agent conversation before doing session work. If unbound, use `create_conversation_binding` for new work, or `claim_session` when the user gives a MoeReview claim code.
 3. After `claim_session`, call `get_session_snapshot` before continuing so the Agent can recover context from pages, wrong answers, favorites, QA history, and activity.
 4. Treat Web, Agent conversation, MCP connection, and Hub state as separate. The Web page a user is viewing is not automatically the Agent conversation's bound session.
 5. Web-first rule: put substantive explanations, summaries, quizzes, grading, correction, plans, and review artifacts into MoeReview pages or guidance. Keep Agent-chat replies short: status, tool failure details, or a pointer that the Web UI was updated.
 6. Do not answer a learning request only in Agent chat when MoeReview is healthy and bound. If the answer is worth reading, reviewing, practicing, or grading, render it through MoeReview.
-7. Route output by weight: use `set_guidance_panel` for short answers, current status, next steps, and lightweight reminders; use pages for durable explanations, summaries, plans, mistake reviews, and materials worth revisiting.
+7. Route output by weight: use `update_workspace.guidance` for short answers, current status, next steps, and lightweight reminders; use `update_workspace.pages` for durable explanations, summaries, plans, mistake reviews, and materials worth revisiting.
 8. Use Agent chat as a full-answer fallback only when MoeReview is unavailable, unbound and cannot be bound, the user explicitly asks for chat-only output, or the same relevant tool path fails repeatedly.
 9. Do not claim that the Web UI can wake an ended or idle Agent turn. Only `waiting` state created by `wait_for_response`, `ask_choice`, or `enter_standby` can be woken immediately.
 10. Use `enter_standby` when the user should be able to continue from the Web UI during this Agent turn. Each wait is capped at 280 seconds; if it returns `shouldContinueWaiting: true` and live input is still needed, call `enter_standby` again immediately.
@@ -30,16 +30,16 @@ Use MoeReview as the primary learning workspace interface, not as a teaching-met
 Use this as an interface pattern, not as a teaching strategy:
 
 ```text
-1. get_binding_status
+1. prepare_turn
 2. if unbound: create_conversation_binding for new work, or claim_session when the user provides a claim code
 3. if just claimed an existing session: get_session_snapshot
-4. get_pending_messages if bound
+4. handle `prepare_turn.pending.messages` if present
 5. inspect context/history only if useful for the user's request
 6. perform the requested teaching/review/answering work using the user's preferred method
-7. render substantive output to MoeReview pages, quizzes, results, or guidance instead of Agent chat
+7. render normal non-quiz output with update_workspace whenever possible
 8. keep Agent-chat text minimal unless MoeReview is unavailable or the user explicitly asks for chat-only output
-9. write durable artifacts to pages only when justified
-10. write transient guidance to the side panel
+9. use show_quiz/show_result for quiz loops and structured grading
+10. write durable artifacts to pages only when justified
 11. if expecting Web UI input, enter_standby with `timeoutSeconds <= 280` and `continueOnTimeout: true`
 12. if standby returns `shouldContinueWaiting: true`, call enter_standby again unless the task no longer needs live input
 13. after receiving input, handle it and either continue, show result, or stand by again

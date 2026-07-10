@@ -88,6 +88,31 @@ const resultSummarySchema = z
   })
   .passthrough();
 
+const guidanceSchema = z.object({
+  title: z.string().optional(),
+  content: z.string(),
+  tone: z.enum(["info", "tip", "warning", "next_step"]).optional(),
+  nextActions: z.array(z.string()).optional(),
+  persist: z.boolean().optional(),
+});
+
+const workspacePageSchema = z.object({
+  title: z.string(),
+  summary: z.string().optional(),
+  kind: z.enum(["card", "mixed", "system"]).optional(),
+  content: z.string().describe("Markdown body only. Do not pass a JSON object or a stringified {title, content} wrapper."),
+});
+
+const progressSchema = z.object({
+  percent: z.number().min(0).max(100),
+  label: z.string().optional(),
+});
+
+const toastSchema = z.object({
+  text: z.string(),
+  toastType: z.enum(["info", "success", "warning", "error"]).optional(),
+});
+
 type ResultVerdict = z.infer<typeof resultVerdictSchema>;
 type ResultInputItem = z.infer<typeof resultItemSchema>;
 type ResultInputSummary = z.infer<typeof resultSummarySchema>;
@@ -141,6 +166,28 @@ function normalizeResultPayload(
   };
 }
 
+function assertMarkdownBody(content: string, toolName: string): void {
+  const trimmed = content.trim();
+  if (!trimmed) throw new Error(`${toolName}: page content must be a non-empty Markdown string.`);
+  if (!trimmed.startsWith("{")) return;
+
+  try {
+    const parsed = JSON.parse(trimmed) as unknown;
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      ("content" in parsed || "markdown" in parsed || "body" in parsed || "text" in parsed)
+    ) {
+      throw new Error(
+        `${toolName}: content must be Markdown text directly, not a JSON wrapper. Pass pages[].title separately and put only the readable Markdown body in pages[].content.`,
+      );
+    }
+  } catch (error) {
+    if (error instanceof SyntaxError) return;
+    throw error;
+  }
+}
+
 /** Schema + handler factory set for render tools. */
 export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHandler }> = {
   show_card: {
@@ -149,6 +196,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
       content: z.string().describe("Extended Markdown body of the card."),
     }),
     handler: async (args) => {
+      assertMarkdownBody(args.content, "show_card");
       const page = await appendLearningPage({
         id: makeId("page_card"),
         title: args.title,
@@ -292,23 +340,8 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
     }),
     handler: async (args) => {
       const page = await supersedeLearningPage(args.pageId);
-      const marker = await appendLearningPage({
-        id: makeId("page_system"),
-        title: "页面已作废",
-        summary: args.reason,
-        kind: "system",
-        content: {
-          text: `页面 ${args.pageId} 已作废。原因：${args.reason}`,
-          supersedesPageId: args.pageId,
-        },
-        createdAt: new Date().toISOString(),
-        source: "system",
-        status: "published",
-        revision: 1,
-        supersedesPageId: args.pageId,
-      });
-      broadcast({ tool: "page_revised", page: marker, supersedesPageId: args.pageId });
-      return { ok: true, supersededPageId: page.id, markerPageId: marker.id };
+      broadcast({ tool: "page_superseded", pageId: page.id, reason: args.reason });
+      return { ok: true, supersededPageId: page.id };
     },
   },
 
@@ -319,8 +352,8 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
           z.object({
             title: z.string(),
             summary: z.string().optional(),
-            kind: z.enum(["card", "quiz", "result", "mixed", "system"]).optional(),
-            content: z.any(),
+            kind: z.enum(["card", "mixed", "system"]).optional(),
+            content: z.string().describe("Markdown body only. Do not pass JSON, objects, quiz payloads, or result payloads."),
           }),
         )
         .min(1)
@@ -328,12 +361,13 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
     }),
     handler: async (args) => {
       const created: LearningPage[] = [];
-      for (const raw of args.pages as Array<Record<string, unknown>>) {
+      for (const raw of args.pages as Array<{ title: string; summary?: string; kind?: LearningPage["kind"]; content: string }>) {
+        assertMarkdownBody(raw.content, "create_pages");
         const page = await appendLearningPage({
           id: makeId("page"),
-          title: String(raw.title ?? "Untitled"),
-          summary: String(raw.summary ?? summarizeText(JSON.stringify(raw.content ?? ""))),
-          kind: (raw.kind as LearningPage["kind"] | undefined) ?? "mixed",
+          title: raw.title,
+          summary: raw.summary ?? summarizeText(raw.content),
+          kind: raw.kind ?? "mixed",
           content: raw.content,
           createdAt: new Date().toISOString(),
           source: "agent",
@@ -344,6 +378,85 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
       }
       broadcast({ tool: "pages_created", pages: created });
       return { ok: true, count: created.length, pages: created };
+    },
+  },
+
+  update_workspace: {
+    schema: z.object({
+      pages: z.array(workspacePageSchema).optional().describe("Optional durable non-quiz pages to append. Every page content must be plain Markdown text, never JSON or an object."),
+      guidance: guidanceSchema.optional().describe("Optional side guidance update."),
+      progress: progressSchema.optional().describe("Optional transient progress update."),
+      toast: toastSchema.optional().describe("Optional toast notification."),
+      dashboardWidgets: z.array(z.any()).optional().describe("Optional dashboard widget replacement."),
+    }),
+    handler: async (args) => {
+      const created: LearningPage[] = [];
+      for (const raw of (args.pages ?? []) as Array<z.infer<typeof workspacePageSchema>>) {
+        const content = raw.content;
+        assertMarkdownBody(content, "update_workspace");
+        const summary = raw.summary ?? summarizeText(content);
+        const page = await appendLearningPage({
+          id: makeId("page"),
+          title: raw.title,
+          summary,
+          kind: raw.kind ?? "mixed",
+          content,
+          createdAt: new Date().toISOString(),
+          source: "agent",
+          status: "published",
+          revision: 1,
+        });
+        created.push(page);
+      }
+
+      if (created.length === 1) {
+        broadcast(createPagePayload(created[0]));
+      } else if (created.length > 1) {
+        broadcast({ tool: "pages_created", pages: created });
+      }
+
+      if (args.guidance) {
+        const guidance = {
+          title: args.guidance.title ?? "Agent guidance",
+          content: args.guidance.content,
+          tone: args.guidance.tone ?? "info",
+          nextActions: args.guidance.nextActions ?? [],
+          updatedAt: Date.now(),
+        };
+        if (args.guidance.persist !== false) await writeData("guidance.json", guidance);
+        broadcast({ tool: "guidance_update", guidance });
+      }
+
+      if (args.progress) {
+        broadcast({ tool: "set_progress", percent: args.progress.percent, label: args.progress.label });
+      }
+
+      if (args.dashboardWidgets) {
+        broadcast({ tool: "update_dashboard", widgets: args.dashboardWidgets });
+      }
+
+      if (args.toast) {
+        broadcast({
+          tool: "show_toast",
+          text: args.toast.text,
+          toastType: args.toast.toastType ?? "info",
+        });
+      }
+
+      const diag = getConnectionDiagnostics();
+      return {
+        ok: true,
+        pagesCreated: created.length,
+        pageIds: created.map((page) => page.id),
+        updated: {
+          guidance: Boolean(args.guidance),
+          progress: Boolean(args.progress),
+          dashboard: Boolean(args.dashboardWidgets),
+          toast: Boolean(args.toast),
+        },
+        delivered: diag.clientConnected && diag.readyState === 1,
+        diagnostics: diag,
+      };
     },
   },
 

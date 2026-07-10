@@ -137,9 +137,6 @@ export function useExamForge() {
           }
         }
 
-        if (!["sessions_update", "session_pages_update", "favorites_update", "guidance_update", "agent_status_update"].includes(msg.tool)) {
-          useExamForgeStore.getState().setAgentThinking(true);
-        }
       };
     }
 
@@ -205,7 +202,16 @@ export function useExamForge() {
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify(payload));
     }
-    useExamForgeStore.getState().setAgentThinking(false);
+    if (event.event === "message" && typeof payload.sessionId === "string") {
+      const pendingSessionId = payload.sessionId;
+      useExamForgeStore.getState().setAgentPending(pendingSessionId, true);
+      const pendingSince = useExamForgeStore.getState().agentPendingSessions[pendingSessionId];
+      window.setTimeout(() => {
+        if (useExamForgeStore.getState().agentPendingSessions[pendingSessionId] === pendingSince) {
+          useExamForgeStore.getState().setAgentPending(pendingSessionId, false);
+        }
+      }, 300_000);
+    }
   }, []);
 
   const connectionStatus = useExamForgeStore((s) => s.connectionStatus);
