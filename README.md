@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img alt="Node.js 18+" src="https://img.shields.io/badge/node-%3E%3D18-339933?logo=node.js&logoColor=white" />
+  <img alt="Node.js 20.19+" src="https://img.shields.io/badge/node-%3E%3D20.19-339933?logo=node.js&logoColor=white" />
   <img alt="React" src="https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=111" />
   <img alt="Vite" src="https://img.shields.io/badge/vite-8-646CFF?logo=vite&logoColor=white" />
   <img alt="MCP" src="https://img.shields.io/badge/MCP-agent%20tools-8A2BE2" />
@@ -96,7 +96,7 @@ MoeReview 后端拆成两个角色：
 
 ## 环境要求
 
-- Node.js 18+
+- Node.js 20.19+，或 22.12+
 - npm
 - 一个支持 MCP 的 Agent / 客户端
 
@@ -104,50 +104,61 @@ MoeReview 后端拆成两个角色：
 
 ## Agent 自动配置指南
 
-> 本节专供 Agent 执行。目标是自行完成项目依赖、MCP Adapter 和 `moereview-agent` Skill 的配置，不要求用户手工复制路径或改配置。
+> 本节专供 Agent 执行。MCP 的 `stdio` 接入方式可以跨客户端复用；Skill 并非统一行业标准，必须先探测当前 Agent 的能力，再选择安装、引用或规则降级方案。
 
 ### 执行约束
 
-- 先定位仓库根目录，并把后续配置中的路径转换为绝对路径。
-- 修改 Agent 配置前先读取原文件；只合并 MoeReview 配置，禁止覆盖其他 MCP Server 或 Skill。
+- 先定位仓库根目录，并把配置中的路径转换为绝对路径。
+- 先读取官方客户端文档或已有配置，确认 MCP 与 Skill 的格式和位置；无法确认时停止修改并报告，不要猜测。
+- 修改配置时只合并 MoeReview 条目，禁止覆盖其他 MCP Server、Skill、Rules 或用户设置。
 - 不提交依赖目录、构建产物、密钥或用户级 Agent 配置。
 - 不要启动第二个 Hub；如果 `http://127.0.0.1:3456/health` 已可访问，直接复用。
-- 若当前 Agent 不是 Codex，请使用该客户端官方支持的等价 MCP/Skill 配置格式，不要猜测配置文件位置。
 
-### 1. 安装并构建
+### 1. 探测环境与能力
 
-在仓库根目录执行：
+开始前记录以下信息：
 
-```powershell
+```text
+OS 与版本、Shell、CPU 架构
+node --version、npm --version
+Agent/客户端名称与版本
+是否支持 MCP stdio
+是否原生支持 SKILL.md 或其他项目规则机制
+```
+
+完整项目要求 Node.js `^20.19.0` 或 `>=22.12.0`。如果版本不满足：
+
+- 优先使用机器上已有的 Node 版本管理器升级到当前 LTS。
+- 没有版本管理器时，使用该操作系统的官方/可信包管理器或 Node.js 官方安装方式。
+- 涉及管理员权限、GUI 安装或改变全局运行时且当前 Agent 无权执行时，停止自动安装，向用户给出对应系统的最短操作步骤。
+
+不要改用 pnpm、Yarn 或 Bun；本仓库提交了 npm lockfile。Windows 使用 PowerShell，macOS/Linux 使用当前 POSIX Shell 即可完成依赖与构建。
+
+### 2. 安装并构建
+
+所有平台均在仓库根目录执行：
+
+```sh
 node --version
 npm --version
 npm run setup
 npm run build
 ```
 
-Node.js 必须为 18 或更高版本。任一命令失败时先报告实际错误，不要继续写入 MCP 配置。
+任一命令失败时先报告实际错误，不要继续写入 MCP 配置。
 
-### 2. 安装 Skill
+### 3. 配置 MCP Adapter
 
-Skill 源目录为 `<repo>/skills/moereview-agent`。对 Codex，将它复制到 `${CODEX_HOME}/skills/moereview-agent`；未设置 `CODEX_HOME` 时使用 `~/.codex/skills/moereview-agent`。更新已有安装时，用仓库版本同步该目录，但不要删除其他 Skill。
-
-安装后必须确认以下文件存在：
+以下是跨客户端不变的 MCP 契约：
 
 ```text
-<codex-home>/skills/moereview-agent/SKILL.md
+name: moereview
+transport: stdio
+command: node
+args: [<repo-absolute-path>/mcp-server/dist/index.js]
 ```
 
-如果当前客户端不能安装 Skill，至少读取仓库内的 `skills/moereview-agent/SKILL.md`，并将其作为使用 MoeReview MCP 时的操作规范。
-
-### 3. 安装 MCP Adapter
-
-Adapter 的启动命令是：
-
-```text
-node <repo-absolute-path>/mcp-server/dist/index.js
-```
-
-Codex 用户应合并以下内容到 `~/.codex/config.toml`（或 `$CODEX_HOME/config.toml`）：
+Codex 用户将以下内容合并到 `$CODEX_HOME/config.toml`；未设置 `CODEX_HOME` 时使用 `~/.codex/config.toml`：
 
 ```toml
 [mcp_servers.moereview]
@@ -155,24 +166,46 @@ command = "node"
 args = ["<repo-absolute-path>/mcp-server/dist/index.js"]
 ```
 
-将占位符替换为真实绝对路径；Windows 路径建议使用 `/`，例如 `E:/WebProject/LearnBuddy/MoeReview/mcp-server/dist/index.js`。其他 MCP 客户端使用等价配置：server 名为 `moereview`，传输方式为 `stdio`，命令与参数保持一致。
+将占位符替换为真实绝对路径。Windows TOML 路径建议使用 `/`，例如 `E:/WebProject/LearnBuddy/MoeReview/mcp-server/dist/index.js`。其他客户端必须根据其官方格式表达同一份契约；不要直接套用 Codex 的配置路径或字段名。
 
-### 4. 启动与验收
+### 4. 按能力接入 Skill
 
-Hub 是独立常驻进程。在仓库根目录用独立持久终端（或等价的后台进程管理方式）启动：
+Skill 源文件是 `<repo>/skills/moereview-agent/SKILL.md`。按当前 Agent 能力选择且只选择一种方案：
+
+1. **原生支持 `SKILL.md`**：按该客户端官方方式安装整个 `skills/moereview-agent` 目录。Codex 安装到 `$CODEX_HOME/skills/moereview-agent`，默认位置为 `~/.codex/skills/moereview-agent`。
+2. **支持 Rules/Instructions，但不支持 Skill**：读取 `SKILL.md` 及其直接引用的必要文件，将规则接入该客户端官方的项目级指令机制，并保留“仅在使用 MoeReview 时生效”的范围。
+3. **两者都不支持**：不要伪造 Skill 安装。每次 MoeReview 会话开始前读取 `SKILL.md` 作为操作协议，并向用户说明该规则不会被客户端自动持久加载。
+
+更新已有安装时只同步 `moereview-agent`，不得删除其他 Skill 或规则。原生安装后确认目标目录中的 `SKILL.md` 存在且可被客户端发现。
+
+### 5. 启动 Hub
+
+Hub 是独立常驻进程，必须在独立持久终端或受控后台进程中启动。
+
+Windows：
 
 ```powershell
 npm run start:no-open
 ```
 
-然后重启或重新加载 Agent 的 MCP 配置，并依次验证：
+macOS/Linux：
+
+```sh
+npm --prefix mcp-server run hub
+```
+
+`npm run build` 已生成 Hub 所需的 Web 与 Server 构建产物。若使用非默认端口（例如 `4567`），给 Hub 设置 `MOEREVIEW_HUB_PORT=4567`，并在 MCP Adapter 配置中设置 `MOEREVIEW_HUB_URL=http://127.0.0.1:4567`；环境变量字段名按客户端官方格式填写。
+
+### 6. 验收与报告
+
+重新加载 Agent 的 MCP/规则配置后依次验证：
 
 1. `http://127.0.0.1:3456/health` 可访问。
 2. MCP Server `moereview` 已连接且能列出工具。
-3. 新会话中可显式调用 `$moereview-agent`。
-4. 调用 MoeReview 的 `prepare_turn`；成功返回绑定状态即配置完成。
+3. 调用 `prepare_turn` 能返回绑定状态。
+4. 原生 Skill 客户端能发现并调用 `moereview-agent`；Rules 方案确认规则已加载；临时读取方案明确记录其非持久性。
 
-如果使用了非默认 Hub 端口，启动 Hub 和 MCP Adapter 时必须设置相同的 `MOEREVIEW_HUB_PORT`。完成后向用户简要报告：Node 版本、构建结果、Skill 安装位置、MCP 配置位置和四项验收结果。
+完成后向用户简要报告：OS、Node/npm 版本、构建结果、Hub 状态、MCP 配置位置、采用的 Skill 方案及四项验收结果。不得把“读取过 Skill”误报为“已原生安装 Skill”。
 
 ## 快速启动
 
