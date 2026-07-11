@@ -389,6 +389,12 @@ Check the session status:
 
 ## Project status
 
+## Theme system
+
+The top-bar theme settings include a quick mode and a full laboratory. Built-in themes remain immutable; laboratory edits create a custom copy with JSONC/CSS editing, history, import/export, and recovery. Open `/?safe-theme=1` or hold `Shift` during startup to recover from a broken custom theme.
+
+See the [theme authoring guide](./docs/theme/theme-authoring.md) for presets, tokens, variants, stable selectors, and validation commands.
+
 MoeReview is under active development. The most important design rule is:
 
 > The Web workspace must stay stable independently of the agent lifecycle.

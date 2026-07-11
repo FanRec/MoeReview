@@ -61,6 +61,7 @@ export function ChoiceModal({ sendEvent }: ChoiceModalProps) {
   return (
     <div
       className="choice-modal-overlay"
+      data-theme-component="modal"
       role="dialog"
       aria-modal="true"
       aria-label={choicePrompt.question}

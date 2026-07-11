@@ -391,7 +391,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
           第 {currentQuestionIndex + 1} / {questions.length} 题
         </div>
 
-        <div className="q-card" key={currentQuestionIndex}>
+        <div className="q-card" data-theme-component="quiz-card" key={currentQuestionIndex}>
           {renderQuestionTools(currentQ)}
           {renderQuestionBody(currentQ, submittedWithFeedback)}
           {submittedWithFeedback && (
@@ -456,7 +456,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
 
       <div className="quiz-batch-list">
         {questions.map((q, i) => (
-          <div className="q-card" key={q.id} style={{ "--i": i } as CSSProperties}>
+          <div className="q-card" data-theme-component="quiz-card" key={q.id} style={{ "--i": i } as CSSProperties}>
             {renderQuestionTools(q)}
             <div className="q-card-no">第 {i + 1} 题</div>
             {renderQuestionBody(q, false)}

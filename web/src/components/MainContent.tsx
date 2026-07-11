@@ -290,7 +290,10 @@ export function MainContent({ sendEvent }: MainContentProps) {
   }, [canNext, currentPageIndex, nextPage, prevPage, readingMode, resetBoundary]);
 
   return (
-    <main className={`main-content reading-${readingMode}${view === "empty" ? " view-empty" : ""}`}>
+    <main
+      className={`main-content reading-${readingMode}${view === "empty" ? " view-empty" : ""}`}
+      data-theme-region="learning-content"
+    >
       {pages.length > 0 && <PageNavigator sendEvent={sendEvent} />}
       <div className="learning-canvas" ref={canvasRef}>
         {readingMode === "review" ? (

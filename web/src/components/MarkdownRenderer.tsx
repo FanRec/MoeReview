@@ -531,7 +531,7 @@ function MarkdownRendererBase({ content, mode = "document" }: MarkdownRendererPr
   const segments = useMemo(() => splitSegments(preprocessed), [preprocessed]);
   return (
     <MarkdownModeContext.Provider value={mode}>
-      <div className="md-body">
+      <div className="md-body" data-theme-component="markdown">
         {segments.map((seg, i) =>
           seg.type === "collapse" ? (
             <Collapsible key={i} title={seg.title} content={seg.content} />

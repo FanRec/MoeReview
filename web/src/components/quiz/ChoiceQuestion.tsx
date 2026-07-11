@@ -36,6 +36,7 @@ export function ChoiceQuestion({
               <button
                 type="button"
                 className={`q-option${selected ? " selected" : ""}`}
+                data-theme-component="quiz-option"
                 onClick={() => onSelect(i)}
                 disabled={disabled}
                 aria-pressed={selected}

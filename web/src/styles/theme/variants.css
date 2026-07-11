@@ -1,0 +1,97 @@
+body { font-family: var(--mr-font-ui); }
+.md-body, .learning-document { font-family: var(--mr-font-content); line-height: var(--mr-font-line-height-content); }
+.document-head h2, .q-text, .result-hero h2 { font-family: var(--mr-font-heading); }
+code, pre, .q-code-area { font-family: var(--mr-font-code); }
+
+[data-theme-cards="flat"] .result-card,
+[data-theme-cards="flat"] .wrong-item { background: transparent; border-color: transparent; box-shadow: none; }
+[data-theme-cards="outlined"] .result-card,
+[data-theme-cards="outlined"] .wrong-item { background: var(--mr-color-surface); border: var(--mr-effect-border-width) solid var(--mr-color-border-strong); box-shadow: none; }
+[data-theme-cards="filled"] .result-card,
+[data-theme-cards="filled"] .wrong-item { background: var(--mr-color-surface-muted); border-color: transparent; box-shadow: none; }
+[data-theme-cards="elevated"] .result-card,
+[data-theme-cards="elevated"] .wrong-item { background: var(--mr-color-surface-raised); border-color: transparent; box-shadow: var(--mr-effect-shadow-card); }
+
+/* Questions are document content, not cards. Keep the reading flow continuous
+   regardless of the card treatment selected for result and library items. */
+[data-theme-cards] .q-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-theme-header="minimal"] .topbar { background: transparent; border-bottom-color: transparent; }
+[data-theme-header-visible="false"] .topbar { display: none; }
+
+[data-theme-content="document"] .learning-document { max-width: min(100%, var(--mr-size-content-max-width)); }
+[data-theme-content="wide"] .learning-document,
+[data-theme-content="wide"] .quiz-view,
+[data-theme-content="wide"] .result-view { max-width: var(--mr-size-content-max-width); }
+[data-theme-content-alignment="left"] .learning-document,
+[data-theme-content-alignment="left"] .quiz-view,
+[data-theme-content-alignment="left"] .result-view { margin-left: 0; margin-right: auto; }
+
+[data-theme-composer="docked"] .composer-shell {
+  width: min(100%, var(--mr-size-composer-max-width));
+  background: color-mix(in srgb, var(--mr-color-surface) 82%, var(--mr-color-page));
+  border-color: transparent;
+  border-radius: max(8px, var(--mr-radius-control));
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--mr-color-text) 8%, transparent),
+    0 -1px 0 color-mix(in srgb, var(--mr-color-surface) 70%, transparent);
+}
+[data-theme-composer="docked"] .input-bar.is-active .composer-shell { border-color: transparent; }
+[data-theme-composer="minimal"] .composer-shell {
+  background: color-mix(in srgb, var(--mr-color-surface) 72%, transparent);
+  border-color: color-mix(in srgb, var(--mr-color-border) 76%, transparent);
+  box-shadow: none;
+}
+[data-theme-composer="minimal"] .mode-switch {
+  display: flex;
+  background: color-mix(in srgb, var(--mr-color-surface-muted) 78%, transparent);
+}
+
+[data-theme-navigation="floating"] .context-rail { height: calc(100dvh - 24px); margin: 12px; border: 1px solid var(--mr-color-border); border-radius: var(--mr-radius-panel); box-shadow: var(--mr-effect-shadow-floating); }
+[data-theme-navigation="floating"] .library-panel { top: 12px; left: calc(var(--mr-size-navigation-width) + 18px); height: calc(100dvh - 24px); border: 1px solid var(--mr-color-border); border-radius: var(--mr-radius-panel); }
+
+/* Sidebar themes may use either a light or dark navigation surface. All icon
+   states therefore derive from navigationText instead of fixed white values. */
+[data-theme-navigation="sidebar"] .context-rail {
+  color: var(--mr-color-navigation-text);
+  border-right-color: color-mix(in srgb, var(--mr-color-navigation-text) 10%, transparent);
+}
+[data-theme-navigation="sidebar"] .rail-brand {
+  color: var(--mr-color-navigation-text);
+  background: color-mix(in srgb, var(--mr-color-navigation-text) 7%, transparent);
+  border-color: color-mix(in srgb, var(--mr-color-navigation-text) 10%, transparent);
+}
+[data-theme-navigation="sidebar"] .rail-action {
+  color: color-mix(in srgb, var(--mr-color-navigation-text) 62%, transparent);
+}
+[data-theme-navigation="sidebar"] .rail-action:hover {
+  color: var(--mr-color-navigation-text);
+  background: color-mix(in srgb, var(--mr-color-navigation-text) 9%, transparent);
+}
+[data-theme-navigation="sidebar"] .rail-action.active {
+  color: var(--mr-color-accent);
+  background: var(--mr-color-accent-soft);
+}
+
+[data-theme-navigation-side="right"] .workspace-nav { inset: 0 0 0 auto; }
+[data-theme-navigation-side="right"] .app { grid-template-columns: minmax(0, 1fr) var(--mr-size-navigation-width); }
+[data-theme-navigation-side="right"] .app-main { grid-column: 1; }
+[data-theme-navigation-side="right"] .library-panel { right: var(--mr-size-navigation-width); left: auto; transform: translateX(calc(100% + var(--mr-size-navigation-width))); border-right: 0; border-left: 1px solid var(--mr-color-border); }
+[data-theme-navigation-side="right"] .workspace-nav.is-open .library-panel { transform: translateX(0); }
+
+[data-theme-density="compact"] .topbar,
+[data-theme-density="compact"] .input-bar { --density-block-padding: 6px; }
+[data-theme-density="compact"] .q-option { min-height: 46px; padding-block: 8px; }
+[data-theme-density="compact"] .session-item { min-height: 42px; }
+[data-theme-density="spacious"] .q-option { min-height: 64px; padding-block: 15px; }
+[data-theme-density="spacious"] .session-item { min-height: 58px; }
+
+@media (max-width: 760px) {
+  [data-theme-navigation-side="right"] .workspace-nav { inset: auto 0 0; }
+  [data-theme-navigation-side="right"] .app { display: block; }
+  [data-theme-navigation="floating"] .context-rail { height: 58px; margin: 0; border-radius: 0; }
+}

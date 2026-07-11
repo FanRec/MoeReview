@@ -69,7 +69,7 @@ export function Sidebar({ sendEvent }: SidebarProps) {
   };
 
   return (
-    <aside className={`workspace-nav${panelOpen ? " is-open" : ""}`}>
+    <aside className={`workspace-nav${panelOpen ? " is-open" : ""}`} data-theme-region="navigation">
       <nav className="context-rail" aria-label="学习工具">
         <button
           type="button"

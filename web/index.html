@@ -4,6 +4,38 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (() => {
+        const VALID_MODES = new Set(["light", "dark", "system"]);
+        let mode = "system";
+        let themeId = "native-minimal";
+        const safeMode = new URLSearchParams(location.search).get("safe-theme") === "1"
+          || localStorage.getItem("moereview-theme-safe-mode") === "1";
+        try {
+          const stored = JSON.parse(localStorage.getItem("moereview-theme-state") || "null");
+          const storedMode = stored?.preferences?.mode;
+          if (VALID_MODES.has(storedMode)) mode = storedMode;
+          if (!safeMode && typeof stored?.activeThemeId === "string" && stored.activeThemeId) themeId = stored.activeThemeId;
+          if (!stored) {
+            const legacyMode = localStorage.getItem("examforge-theme");
+            if (VALID_MODES.has(legacyMode)) mode = legacyMode;
+          }
+        } catch (error) {
+          console.error("[theme] Failed to restore startup theme", error);
+        }
+        const resolved = mode === "system"
+          ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+          : mode;
+        document.documentElement.dataset.theme = resolved;
+        document.documentElement.dataset.themeId = themeId;
+        document.documentElement.dataset.themeSafeMode = String(safeMode);
+        addEventListener("keydown", (event) => {
+          if (event.key !== "Shift" || localStorage.getItem("moereview-theme-safe-mode") === "1") return;
+          localStorage.setItem("moereview-theme-safe-mode", "1");
+          location.reload();
+        }, { once: true });
+      })();
+    </script>
     <title>web</title>
   </head>
   <body>

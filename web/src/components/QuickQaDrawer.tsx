@@ -349,7 +349,12 @@ export function QuickQaDrawer({
   }, [open, qaTargetMessageId, qaTargetAnswer]);
 
   return (
-    <aside className={`qa-drawer${open ? " open" : ""}`} aria-hidden={!open} aria-label="上下文即时问答">
+    <aside
+      className={`qa-drawer${open ? " open" : ""}`}
+      data-theme-region="context-panel"
+      aria-hidden={!open}
+      aria-label="上下文即时问答"
+    >
       <div className="qa-resize-handle" onPointerDown={startResize} title="拖动调整宽度" aria-hidden="true">
         <GripVertical size={14} />
       </div>

@@ -79,7 +79,7 @@ export function CodeQuestion({ question, value, onChange, disabled = false }: Co
   const isBusy = busy !== "idle";
 
   return (
-    <div className="q-code">
+    <div className="q-code" data-theme-component="code-block">
       <p className="q-text">{question.question}</p>
       <div className="q-code-head">
         <span className="q-code-lang">{language}</span>

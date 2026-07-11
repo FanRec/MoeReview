@@ -10,7 +10,7 @@ export function ProgressBar() {
 
   const percent = Math.min(100, Math.max(0, progress.percent));
   return (
-    <div className="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+    <div className="progress" data-theme-component="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
       <div className="progress-track">
         <div className="progress-fill" style={{ width: `${percent}%` }} />
       </div>

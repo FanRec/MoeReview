@@ -136,7 +136,11 @@ export function InputBar({ sendEvent }: InputBarProps) {
 
   return (
     <>
-      <footer className={`input-bar${focused || text || quotes.length ? " is-active" : ""}${collapsed ? " is-collapsed" : ""}`}>
+      <footer
+        className={`input-bar${focused || text || quotes.length ? " is-active" : ""}${collapsed ? " is-collapsed" : ""}`}
+        data-theme-region="composer"
+        data-theme-component="input-bar"
+      >
         {collapsed ? (
           <button
             type="button"

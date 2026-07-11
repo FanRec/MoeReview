@@ -12,12 +12,14 @@ import { MainContent } from "./components/MainContent";
 import { ProgressBar } from "./components/ProgressBar";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
+import { ThemeSettingsDrawer } from "./components/theme/ThemeSettingsDrawer";
 import { useExamForge } from "./hooks/useExamForge";
 import { useGlobalHotkeys } from "./hooks/useGlobalHotkeys";
 import { useTheme } from "./hooks/useTheme";
 import { useExamForgeStore } from "./store";
 import { useWorkspaceStore } from "./workspaceStore";
 import type { CSSProperties } from "react";
+import { useState } from "react";
 
 function App() {
   // 建立并维护 WebSocket 连接,取出发送方法
@@ -29,12 +31,18 @@ function App() {
   const focusMode = useExamForgeStore((s) => s.focusMode);
   const qaOpen = useWorkspaceStore((s) => s.qaOpen);
   const qaWidth = useWorkspaceStore((s) => s.qaWidth);
+  const [themeSettingsOpen, setThemeSettingsOpen] = useState(false);
 
-  return (
-    <div className={`app${focusMode ? " focus-mode" : ""}${qaOpen ? " qa-open" : ""}`} style={{ "--context-width": `${qaWidth}px` } as CSSProperties}>
+  return <>
+    <div
+      className={`app${focusMode ? " focus-mode" : ""}${qaOpen ? " qa-open" : ""}`}
+      data-theme-region="app"
+      data-custom-theme-root="active"
+      style={{ "--context-width": `${qaWidth}px` } as CSSProperties}
+    >
       <Sidebar sendEvent={sendEvent} />
       <div className="app-main">
-        <TopBar sendEvent={sendEvent} />
+        <TopBar sendEvent={sendEvent} onOpenThemeSettings={() => setThemeSettingsOpen(true)} />
         <ProgressBar />
         <MainContent sendEvent={sendEvent} />
         <InputBar sendEvent={sendEvent} />
@@ -42,7 +50,8 @@ function App() {
       <ChoiceModal sendEvent={sendEvent} />
       <HotkeysHelp open={showHelp} onClose={() => setShowHelp(false)} />
     </div>
-  );
+    <ThemeSettingsDrawer open={themeSettingsOpen} onClose={() => setThemeSettingsOpen(false)} />
+  </>;
 }
 
 export default App;

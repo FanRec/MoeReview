@@ -93,7 +93,7 @@ export function SessionList({ sendEvent }: SessionListProps) {
   }
 
   return (
-    <div className="session-list">
+    <div className="session-list" data-theme-component="session-list">
       {sessions.length === 0 ? (
         <p className="session-list-empty">暂无历史会话。Agent 创建或接管后会出现在这里。</p>
       ) : (

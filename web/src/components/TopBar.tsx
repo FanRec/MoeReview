@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Focus, Home, Maximize2, Moon, Pause, Play, RotateCcw, Sun } from "lucide-react";
+import { ChevronDown, Focus, Home, Maximize2, Moon, Pause, Play, RotateCcw, Settings, Sun } from "lucide-react";
 import { useTheme } from "../hooks/useTheme";
 import { useExamForgeStore } from "../store";
 import type { ClientEvent } from "../types";
@@ -103,9 +103,10 @@ function StudyTimer() {
 
 interface TopBarProps {
   sendEvent: (event: ClientEvent) => void;
+  onOpenThemeSettings: () => void;
 }
 
-export function TopBar({ sendEvent }: TopBarProps) {
+export function TopBar({ sendEvent, onOpenThemeSettings }: TopBarProps) {
   const connectionStatus = useExamForgeStore((s) => s.connectionStatus);
   const agentPendingSessions = useExamForgeStore((s) => s.agentPendingSessions);
   const sessionTitle = useExamForgeStore((s) => s.sessionTitle);
@@ -168,7 +169,7 @@ export function TopBar({ sendEvent }: TopBarProps) {
                 : { text: "历史回看 · 未连接 Agent", className: "status disconnected" };
 
   return (
-    <header className="topbar">
+    <header className="topbar" data-theme-region="header">
       <div className="topbar-title-group">
         <button
           type="button"
@@ -258,6 +259,15 @@ export function TopBar({ sendEvent }: TopBarProps) {
           aria-label="切换深浅主题"
         >
           {resolvedTheme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+        </button>
+        <button
+          type="button"
+          className="topbar-icon-btn"
+          onClick={onOpenThemeSettings}
+          title="主题设置"
+          aria-label="打开主题设置"
+        >
+          <Settings size={18} />
         </button>
       </div>
     </header>
