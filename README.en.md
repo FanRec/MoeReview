@@ -6,6 +6,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/FanRec/MoeReview">
+    <img alt="Agent thinks, browser remembers, learning keeps moving" src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&amp;weight=600&amp;size=18&amp;duration=2800&amp;pause=900&amp;color=FF75BF&amp;center=true&amp;vCenter=true&amp;repeat=true&amp;width=620&amp;height=34&amp;lines=Agent+thinks.+Browser+remembers.;Learn+deeply.+Review+clearly.;Pages.+Quizzes.+Guidance.+One+workspace." />
+  </a>
+</p>
+
+<p align="center">
   English
   ·
   <a href="./README.md">简体中文</a>
@@ -27,6 +33,10 @@
 </p>
 
 > MoeReview is not another chat wrapper. It is closer to a cockpit for AI-assisted studying: the agent handles reasoning and tutoring, while the Hub and Web UI keep sessions, quizzes, history, and interaction state stable.
+
+<p align="center">
+  <img alt="Animated MoeReview flow from Agent to workspace to review" src="./docs/assets/moereview-flow.svg" />
+</p>
 
 ## Product Preview
 

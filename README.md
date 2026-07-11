@@ -6,6 +6,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/FanRec/MoeReview">
+    <img alt="Agent 思考，浏览器记忆，学习持续发生" src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&amp;weight=600&amp;size=18&amp;duration=2800&amp;pause=900&amp;color=FF75BF&amp;center=true&amp;vCenter=true&amp;repeat=true&amp;width=620&amp;height=34&amp;lines=Agent+thinks.+Browser+remembers.;Learn+deeply.+Review+clearly.;Pages.+Quizzes.+Guidance.+One+workspace." />
+  </a>
+</p>
+
+<p align="center">
   <a href="./README.en.md">English</a>
   ·
   简体中文
@@ -27,6 +33,10 @@
 </p>
 
 > 这不是又一个“聊天窗口套壳”。MoeReview 更像一台学习机甲的驾驶舱：Agent 负责推理和教学，Hub 负责稳定连接，Web UI 负责沉淀、做题、回看和交互。
+
+<p align="center">
+  <img alt="MoeReview 从 Agent 到学习工作台再到复习的动态流程" src="./docs/assets/moereview-flow.svg" />
+</p>
 
 ## 产品预览
 
