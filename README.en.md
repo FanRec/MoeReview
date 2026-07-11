@@ -1,7 +1,7 @@
-# MoeReview
+<h1 align="center">MoeReview</h1>
 
 <p align="center">
-  <strong>A local-first learning workspace for MCP-capable AI agents.</strong><br />
+  <strong>A local-first learning workspace for MCP-capable AI agents</strong><br />
   Let the agent handle reasoning; let the browser keep the learning workflow stable.
 </p>
 
@@ -12,7 +12,13 @@
 </p>
 
 <p align="center">
-  <img alt="Node.js >= 18" src="https://img.shields.io/badge/node-%3E%3D18-339933?logo=node.js&logoColor=white" />
+  <img alt="Moe powered" src="https://img.shields.io/badge/Moe_powered-ff8fcf?style=for-the-badge" />
+  <img alt="MCP ready" src="https://img.shields.io/badge/MCP_ready-43b3ae?style=for-the-badge" />
+  <img alt="Agent friendly" src="https://img.shields.io/badge/Agent_friendly-8b7cf6?style=for-the-badge" />
+</p>
+
+<p align="center">
+  <img alt="Node.js 20.19+" src="https://img.shields.io/badge/node-%3E%3D20.19-339933?logo=node.js&logoColor=white" />
   <img alt="React" src="https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=111" />
   <img alt="Vite" src="https://img.shields.io/badge/vite-8-646CFF?logo=vite&logoColor=white" />
   <img alt="MCP" src="https://img.shields.io/badge/MCP-agent%20tools-8A2BE2" />
@@ -22,8 +28,16 @@
 
 > MoeReview is not another chat wrapper. It is closer to a cockpit for AI-assisted studying: the agent handles reasoning and tutoring, while the Hub and Web UI keep sessions, quizzes, history, and interaction state stable.
 
+## Product Preview
+
+| Structured learning workspace | Quizzes and contextual Quick QA |
+|:---:|:---:|
+| [![MoeReview structured learning workspace](./docs/assets/moereview-learning-workspace.png)](./docs/assets/moereview-learning-workspace.png) | [![MoeReview quizzes and contextual Quick QA](./docs/assets/moereview-quick-qa.png)](./docs/assets/moereview-quick-qa.png) |
+| Durable learning pages for substantial content | Ask in context, inspect reasoning, and pin useful answers |
+
 ## Table of Contents
 
+- [Product Preview](#product-preview)
 - [What it solves](#what-it-solves)
 - [Highlights](#highlights)
 - [Architecture](#architecture)
@@ -95,7 +109,7 @@ This separation means restarting or switching agents should not make the website
 
 ## Requirements
 
-- Node.js 18+
+- Node.js 20.19+ or 22.12+
 - npm
 - An MCP-capable agent/client
 

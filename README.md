@@ -1,7 +1,7 @@
-# MoeReview
+<h1 align="center">MoeReview</h1>
 
 <p align="center">
-  <strong>给 MCP Agent 用的本地优先学习工作台。</strong><br />
+  <strong>给 MCP Agent 用的本地优先学习工作台</strong><br />
   让 Agent 负责思考，让浏览器负责稳定承载学习流程。
 </p>
 
@@ -9,6 +9,12 @@
   <a href="./README.en.md">English</a>
   ·
   简体中文
+</p>
+
+<p align="center">
+  <img alt="Moe powered" src="https://img.shields.io/badge/Moe_powered-ff8fcf?style=for-the-badge" />
+  <img alt="MCP ready" src="https://img.shields.io/badge/MCP_ready-43b3ae?style=for-the-badge" />
+  <img alt="Agent friendly" src="https://img.shields.io/badge/Agent_friendly-8b7cf6?style=for-the-badge" />
 </p>
 
 <p align="center">
@@ -22,8 +28,16 @@
 
 > 这不是又一个“聊天窗口套壳”。MoeReview 更像一台学习机甲的驾驶舱：Agent 负责推理和教学，Hub 负责稳定连接，Web UI 负责沉淀、做题、回看和交互。
 
+## 产品预览
+
+| 结构化学习工作台 | 测验与即时解惑 |
+|:---:|:---:|
+| [![MoeReview 结构化学习工作台](./docs/assets/moereview-learning-workspace.png)](./docs/assets/moereview-learning-workspace.png) | [![MoeReview 测验与即时解惑](./docs/assets/moereview-quick-qa.png)](./docs/assets/moereview-quick-qa.png) |
+| 长内容沉淀为可回看的学习分页 | 基于当前学习上下文追问、思考与固定笔记 |
+
 ## 目录
 
+- [产品预览](#产品预览)
 - [它解决什么问题](#它解决什么问题)
 - [功能亮点](#功能亮点)
 - [架构](#架构)
