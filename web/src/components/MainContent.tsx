@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Copy, MessageCircle, Quote } from "lucide-react";
+import { Check, ChevronRight, Code2, Copy, MessageCircle, Quote } from "lucide-react";
 import { toast } from "sonner";
 import { getRememberedScrollTop, rememberReadingScroll, useExamForgeStore } from "../store";
 import type { ClientEvent } from "../types";
@@ -20,6 +20,13 @@ interface SelectionState {
   text: string;
   x: number;
   y: number;
+}
+
+interface ContextMenuState {
+  x: number;
+  y: number;
+  text: string;
+  code: string;
 }
 
 const BOUNDARY_CUE_DISTANCE = 96;
@@ -128,6 +135,132 @@ function SelectionTools() {
       <button type="button" onClick={explain} aria-label="即时解释选中内容" title="即时解释">
         <MessageCircle size={15} />
       </button>
+    </div>
+  );
+}
+
+function LearningContextMenu() {
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const currentPage = useExamForgeStore((state) => state.pages[state.currentPageIndex] ?? null);
+  const addQuote = useWorkspaceStore((state) => state.addQuote);
+  const focusDock = useWorkspaceStore((state) => state.focusDock);
+  const requestQa = useWorkspaceStore((state) => state.requestQa);
+  const close = useCallback(() => setMenu(null), []);
+
+  useEffect(() => {
+    const open = (event: MouseEvent) => {
+      if (event.shiftKey || isEditingTarget(event.target)) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (!target?.closest(".document-body, .review-page-body, .quiz-view, .q-card, .result-view")) return;
+
+      const activeSelection = window.getSelection();
+      const selectionAnchor = activeSelection?.anchorNode?.parentElement;
+      const text = selectionAnchor?.closest(".document-body, .review-page-body, .quiz-view, .q-card, .result-view")
+        ? activeSelection?.toString().trim() ?? ""
+        : "";
+      const code = target.closest("pre, code")?.textContent?.trim() ?? "";
+      const itemCount = text ? 3 : code ? 2 : 1;
+
+      event.preventDefault();
+      setMenu({
+        x: Math.max(8, Math.min(event.clientX, window.innerWidth - 216)),
+        y: Math.max(8, Math.min(event.clientY, window.innerHeight - (itemCount * 34 + 52))),
+        text,
+        code,
+      });
+    };
+    const closeOutside = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) close();
+    };
+    const closeOnKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+
+    document.addEventListener("contextmenu", open);
+    document.addEventListener("mousedown", closeOutside);
+    window.addEventListener("blur", close);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("keydown", closeOnKey);
+    return () => {
+      document.removeEventListener("contextmenu", open);
+      document.removeEventListener("mousedown", closeOutside);
+      window.removeEventListener("blur", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("keydown", closeOnKey);
+    };
+  }, [close]);
+
+  useEffect(() => {
+    if (menu) requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus());
+  }, [menu]);
+
+  if (!menu) return null;
+
+  const value = menu.text || menu.code;
+  const codeOnly = Boolean(menu.code && !menu.text);
+  const quote = { text: value, pageId: currentPage?.id, pageTitle: currentPage?.title };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(codeOnly ? "代码已复制" : "已复制");
+      close();
+    } catch (error) {
+      console.error("复制内容失败", error);
+      toast.error("复制失败，请检查剪贴板权限");
+    }
+  };
+  const addToQuestion = () => {
+    addQuote(quote);
+    focusDock();
+    close();
+  };
+  const explain = () => {
+    requestQa(
+      codeOnly ? "解释这段代码的作用、执行过程和容易出错的地方。" : "解释这段内容，并指出理解它时最容易混淆的地方。",
+      [quote],
+    );
+    close();
+  };
+
+  return (
+    <div
+      ref={menuRef}
+      className="learning-context-menu"
+      style={{ left: menu.x, top: menu.y }}
+      role="menu"
+      aria-label="学习区菜单"
+      onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        event.preventDefault();
+        const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
+        const index = items.indexOf(document.activeElement as HTMLButtonElement);
+        const offset = event.key === "ArrowDown" ? 1 : -1;
+        items[(index + offset + items.length) % items.length]?.focus();
+      }}
+    >
+      {value ? (
+        <>
+          <button type="button" role="menuitem" onClick={() => void copy()}>
+            {codeOnly ? <Code2 size={15} /> : <Copy size={15} />}<span>{codeOnly ? "复制代码" : "复制"}</span>
+          </button>
+          {!codeOnly && (
+            <button type="button" role="menuitem" onClick={addToQuestion}>
+              <Quote size={15} /><span>引用到提问区</span><ChevronRight size={14} />
+            </button>
+          )}
+          <div className="learning-context-separator" role="separator" />
+          <button type="button" role="menuitem" onClick={explain}>
+            <MessageCircle size={15} /><span>{codeOnly ? "解释代码" : "解释这段"}</span>
+          </button>
+        </>
+      ) : (
+        <button type="button" role="menuitem" onClick={() => { focusDock(); close(); }}>
+          <MessageCircle size={15} /><span>快速提问</span><ChevronRight size={14} />
+        </button>
+      )}
+      <div className="learning-context-hint">Shift + 右键打开系统菜单</div>
     </div>
   );
 }
@@ -320,6 +453,7 @@ export function MainContent({ sendEvent }: MainContentProps) {
         )}
       </div>
       <SelectionTools />
+      <LearningContextMenu />
     </main>
   );
 }

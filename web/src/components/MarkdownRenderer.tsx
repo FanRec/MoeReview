@@ -50,6 +50,7 @@ import {
 import type { MarkdownRenderMode } from "../types/htmlPreview";
 import { rehypeHtmlPreview, remarkHtmlPreviewMeta } from "../markdown/rehypeHtmlPreview";
 import { rehypeMermaid, remarkMermaidMeta } from "../markdown/rehypeMermaid";
+import { normalizeMathDelimiters } from "../markdown/normalizeMathDelimiters";
 import { HtmlPreview } from "./HtmlPreview";
 import { MermaidDiagram } from "./MermaidDiagram";
 
@@ -525,8 +526,11 @@ interface MarkdownRendererProps {
 }
 
 function MarkdownRendererBase({ content, mode = "document" }: MarkdownRendererProps) {
-  // 预处理 PDF 语法
-  const preprocessed = useMemo(() => preprocessPdf(content), [content]);
+  // Normalize supported math delimiters before Markdown consumes backslash escapes.
+  const preprocessed = useMemo(
+    () => preprocessPdf(normalizeMathDelimiters(content)),
+    [content],
+  );
   // 按折叠区域拆段
   const segments = useMemo(() => splitSegments(preprocessed), [preprocessed]);
   return (

@@ -29,7 +29,7 @@
   --mr-color-danger-soft: rgba(197, 68, 60, 0.1);
   --mr-color-info: #7757bf;
   --mr-color-info-soft: rgba(119, 87, 191, 0.1);
-  --mr-color-selection: rgba(47, 103, 216, 0.1);
+  --mr-color-selection: rgba(47, 103, 216, 0.28);
   --mr-color-code-background: #0d1117;
   --mr-color-code-text: #c9d1d9;
   --mr-color-code-muted: #6e7681;
@@ -125,7 +125,7 @@
   --mr-color-danger-soft: rgba(240, 122, 112, 0.18);
   --mr-color-info: #b59ae9;
   --mr-color-info-soft: rgba(181, 154, 233, 0.18);
-  --mr-color-selection: rgba(121, 162, 255, 0.13);
+  --mr-color-selection: rgba(121, 162, 255, 0.32);
   --mr-effect-shadow-card: 0 2px 4px -1px rgba(0, 0, 0, 0.55), 0 1px 2px -1px rgba(0, 0, 0, 0.5);
   --mr-effect-shadow-floating: 0 24px 70px rgba(0, 0, 0, 0.52), 0 3px 12px rgba(0, 0, 0, 0.3);
   --mr-effect-shadow-overlay: 0 24px 64px -12px rgba(0, 0, 0, 0.9);

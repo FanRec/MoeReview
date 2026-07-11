@@ -57,7 +57,8 @@ body {
 
 /* 选区 */
 ::selection {
-  background: var(--mr-color-accent-soft);
+  color: var(--mr-color-text-inverse);
+  background: color-mix(in srgb, var(--mr-color-selection) 15%, var(--mr-color-accent));
 }
 
 /* 焦点可见性 */
@@ -3226,6 +3227,36 @@ body {
   line-height: 1.4;
 }
 
+.qa-settings-segmented,
+.qa-thinking-effort {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 3px;
+  background: var(--mr-color-surface-muted);
+  border: 1px solid var(--mr-color-border);
+  border-radius: var(--mr-radius-panel);
+}
+
+.qa-settings-segmented button,
+.qa-thinking-effort button {
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  color: var(--mr-color-text-secondary);
+  font: 600 12px var(--mr-font-ui);
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--mr-radius-panel) - 3px);
+  cursor: pointer;
+}
+
+.qa-settings-segmented button.active,
+.qa-thinking-effort button.active {
+  color: var(--mr-color-text);
+  background: var(--mr-color-surface);
+  box-shadow: var(--mr-effect-shadow-subtle);
+}
+
 /* iOS 风格 toggle 开关 */
 .qa-toggle {
   flex-shrink: 0;
@@ -3510,15 +3541,110 @@ body {
 
 .qa-drawer-foot {
   flex-shrink: 0;
+  display: block;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--mr-color-border);
+}
+
+.qa-composer-main {
+  width: 100%;
+  min-width: 0;
+}
+
+.qa-thinking-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin-bottom: 7px;
+}
+
+.qa-thinking-toggle {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  color: var(--mr-color-text-secondary);
+  font: 600 12px var(--mr-font-ui);
+  background: var(--mr-color-surface-muted);
+  border: 1px solid transparent;
+  border-radius: var(--mr-radius-panel);
+  cursor: pointer;
+}
+
+.qa-thinking-toggle.active {
+  color: var(--mr-color-accent);
+  border-color: var(--mr-color-accent);
+  background: var(--mr-color-accent-soft);
+}
+
+.qa-thinking-toggle:hover:not(:disabled) {
+  color: var(--mr-color-text);
+  background: var(--mr-color-page-secondary);
+}
+
+.qa-thinking-effort {
+  display: flex;
+  width: 104px;
+  padding: 2px;
+  border: 0;
+}
+
+.qa-thinking-effort button {
+  flex: 1;
+  height: 24px;
+  padding: 0;
+}
+
+.qa-composer-input-row {
+  width: 100%;
+  min-width: 0;
   display: flex;
   align-items: flex-end;
-  gap: var(--mr-space-sm);
-  padding: var(--mr-space-md);
-  border-top: 1px solid var(--mr-color-border);
+  gap: 8px;
+}
+
+.qa-reasoning {
+  margin-bottom: 12px;
+  color: var(--mr-color-text-secondary);
+  background: var(--mr-color-surface-muted);
+  border-left: 2px solid var(--mr-color-border-strong);
+}
+
+.qa-reasoning summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+
+.qa-reasoning summary svg:last-child {
+  margin-left: auto;
+  transition: transform var(--mr-motion-duration-fast) var(--mr-motion-easing-expressive);
+}
+
+.qa-reasoning[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+
+.qa-reasoning > div {
+  max-height: 240px;
+  overflow: auto;
+  padding: 0 9px 9px;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
 }
 
 .qa-drawer-input {
   flex: 1;
+  width: 100%;
+  min-width: 0;
   min-height: 42px;
   max-height: 120px;
   padding: var(--mr-space-sm) var(--mr-space-md);

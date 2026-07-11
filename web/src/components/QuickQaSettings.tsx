@@ -10,6 +10,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Eye, EyeOff, LoaderCircle, X } from "lucide-react";
 import type { QuickQaConfig } from "../types";
+import type { ThinkingEffort } from "../services/quickQa";
 import {
   DEFAULT_QUICK_QA_CONFIG,
   clearQuickQaConfig,
@@ -37,6 +38,8 @@ export function QuickQaSettings({
   const [model, setModel] = useState(DEFAULT_QUICK_QA_CONFIG.model);
   const [systemPrompt, setSystemPrompt] = useState("");
   const [memory, setMemory] = useState(true);
+  const [thinkingEnabled, setThinkingEnabled] = useState(false);
+  const [thinkingEffort, setThinkingEffort] = useState<ThinkingEffort>("medium");
   const [showKey, setShowKey] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -51,6 +54,8 @@ export function QuickQaSettings({
     setSystemPrompt(cfg.systemPrompt ?? "");
     // 兼容旧配置(无 memory 字段默认 true)
     setMemory(cfg.memory === false ? false : true);
+    setThinkingEnabled(cfg.thinkingEnabled === true);
+    setThinkingEffort(cfg.thinkingEffort ?? "medium");
     setShowKey(false);
     setTestResult(null);
   }, [open]);
@@ -74,6 +79,8 @@ export function QuickQaSettings({
       model: model.trim() || DEFAULT_QUICK_QA_CONFIG.model,
       systemPrompt: systemPrompt.trim() || undefined,
       memory,
+      thinkingEnabled,
+      thinkingEffort,
     };
     saveQuickQaConfig(config);
     onConfigChange?.(config);
@@ -87,6 +94,8 @@ export function QuickQaSettings({
     setModel(DEFAULT_QUICK_QA_CONFIG.model);
     setSystemPrompt("");
     setMemory(true);
+    setThinkingEnabled(false);
+    setThinkingEffort("medium");
     onConfigChange?.({ ...DEFAULT_QUICK_QA_CONFIG, apiKey: "" });
   };
 
@@ -96,6 +105,8 @@ export function QuickQaSettings({
     model: model.trim() || DEFAULT_QUICK_QA_CONFIG.model,
     systemPrompt: systemPrompt.trim() || undefined,
     memory,
+    thinkingEnabled,
+    thinkingEffort,
   });
 
   const handleTest = async () => {
@@ -229,6 +240,36 @@ export function QuickQaSettings({
             <span className="qa-toggle-knob" />
           </button>
         </div>
+
+        <div className="qa-settings-field qa-settings-toggle-row">
+          <div className="qa-settings-toggle-text">
+            <span className="qa-settings-toggle-title">思考模式</span>
+            <span className="qa-settings-toggle-desc">请求支持推理的模型先思考再回答</span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={thinkingEnabled}
+            aria-label="思考模式开关"
+            className={`qa-toggle${thinkingEnabled ? " on" : ""}`}
+            onClick={() => setThinkingEnabled((value) => !value)}
+          >
+            <span className="qa-toggle-knob" />
+          </button>
+        </div>
+
+        {thinkingEnabled && (
+          <div className="qa-settings-field">
+            <span className="qa-settings-label">思考强度</span>
+            <div className="qa-settings-segmented" aria-label="思考强度">
+              {(["low", "medium", "high"] as ThinkingEffort[]).map((effort) => (
+                <button type="button" key={effort} className={thinkingEffort === effort ? "active" : ""} onClick={() => setThinkingEffort(effort)}>
+                  {{ low: "低", medium: "中", high: "高" }[effort]}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="qa-settings-actions">
           <button

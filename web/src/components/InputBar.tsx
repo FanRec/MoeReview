@@ -232,6 +232,7 @@ export function InputBar({ sendEvent }: InputBarProps) {
         onClose={closeQa}
         pendingQuestion={qaRequest}
         config={config}
+        onConfigChange={handleConfigChange}
         sendEvent={sendEvent}
         onOpenSettings={() => setSettingsOpen(true)}
       />

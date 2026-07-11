@@ -214,6 +214,10 @@ export interface QuickQaConfig {
   systemPrompt?: string;
   /** 多轮记忆开关:ON 维护上下文窗口,OFF 每次独立问答(默认 true) */
   memory?: boolean;
+  /** 是否请求模型进行推理思考（默认 false） */
+  thinkingEnabled?: boolean;
+  /** 模型推理强度 */
+  thinkingEffort?: "low" | "medium" | "high";
 }
 
 /** 收藏条目(对齐后端 favorites.json) */
@@ -231,6 +235,8 @@ export interface QuickQaMessage {
   role: "user" | "assistant";
   /** 文本内容 */
   content: string;
+  /** 模型返回的思考过程，不参与后续对话上下文 */
+  reasoning?: string;
   /** 是否正在 streaming(用于显示打字光标) */
   streaming?: boolean;
   /** 是否出错(出错时 content 显示错误信息) */

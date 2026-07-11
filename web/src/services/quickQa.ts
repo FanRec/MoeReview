@@ -19,7 +19,24 @@ export const DEFAULT_QUICK_QA_CONFIG: QuickQaConfig = {
   model: "deepseek-chat",
   systemPrompt: "",
   memory: true,
+  thinkingEnabled: false,
+  thinkingEffort: "medium",
 };
+
+export type ThinkingEffort = NonNullable<QuickQaConfig["thinkingEffort"]>;
+
+export type ChatStreamChunk =
+  | { type: "reasoning"; text: string }
+  | { type: "content"; text: string };
+
+const MARKDOWN_OUTPUT_CONTRACT = `请始终使用标准 GitHub Flavored Markdown 输出回答。
+数学公式优先使用 KaTeX 兼容定界符：行内公式使用 $...$，独立公式使用单独成行的 $$...$$。
+也支持 \\(...\\) 和 \\[...\\]，但不要使用普通方括号包裹公式，也不要把公式放进代码块。`;
+
+export function buildQuickQaSystemPrompt(customPrompt?: string): string {
+  const custom = customPrompt?.trim();
+  return custom ? `${MARKDOWN_OUTPUT_CONTRACT}\n\n${custom}` : MARKDOWN_OUTPUT_CONTRACT;
+}
 
 /** 聊天消息(发给 API 的最小结构) */
 export interface ChatMessage {
@@ -42,6 +59,8 @@ export function loadQuickQaConfig(): QuickQaConfig {
       systemPrompt: parsed.systemPrompt,
       // 兼容旧配置(无 memory 字段时默认 true,保持原行为)
       memory: parsed.memory === false ? false : true,
+      thinkingEnabled: parsed.thinkingEnabled === true,
+      thinkingEffort: isThinkingEffort(parsed.thinkingEffort) ? parsed.thinkingEffort : "medium",
     };
   } catch {
     return { ...DEFAULT_QUICK_QA_CONFIG };
@@ -56,6 +75,8 @@ export function saveQuickQaConfig(config: QuickQaConfig): void {
     model: config.model.trim() || DEFAULT_QUICK_QA_CONFIG.model,
     systemPrompt: config.systemPrompt?.trim() || "",
     memory: config.memory === false ? false : true,
+    thinkingEnabled: config.thinkingEnabled === true,
+    thinkingEffort: isThinkingEffort(config.thinkingEffort) ? config.thinkingEffort : "medium",
   };
   localStorage.setItem(CONFIG_KEY, JSON.stringify(next));
 }
@@ -79,6 +100,24 @@ function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, "");
 }
 
+function isThinkingEffort(value: unknown): value is ThinkingEffort {
+  return value === "low" || value === "medium" || value === "high";
+}
+
+export function buildChatRequestBody(
+  config: QuickQaConfig,
+  messages: ChatMessage[],
+  stream: boolean,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = { model: config.model, messages, stream };
+  if (config.thinkingEnabled) {
+    body.reasoning_effort = isThinkingEffort(config.thinkingEffort)
+      ? config.thinkingEffort
+      : DEFAULT_QUICK_QA_CONFIG.thinkingEffort;
+  }
+  return body;
+}
+
 export async function testQuickQaConnection(config: QuickQaConfig): Promise<void> {
   if (!isQuickQaConfigured(config)) throw new Error("请先填写 Base URL、API Key 和模型名");
   const response = await fetch(`${normalizeBaseUrl(config.baseUrl)}/chat/completions`, {
@@ -88,9 +127,7 @@ export async function testQuickQaConnection(config: QuickQaConfig): Promise<void
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: config.model,
-      messages: [{ role: "user", content: "ping" }],
-      stream: false,
+      ...buildChatRequestBody(config, [{ role: "user", content: "ping" }], false),
       max_tokens: 1,
     }),
   });
@@ -116,7 +153,7 @@ export async function* streamChat(
   config: QuickQaConfig,
   messages: ChatMessage[],
   signal?: AbortSignal,
-): AsyncGenerator<string, void, unknown> {
+): AsyncGenerator<ChatStreamChunk, void, unknown> {
   const url = `${normalizeBaseUrl(config.baseUrl)}/chat/completions`;
 
   const res = await fetch(url, {
@@ -126,11 +163,7 @@ export async function* streamChat(
       "Content-Type": "application/json",
       Accept: "text/event-stream",
     },
-    body: JSON.stringify({
-      model: config.model,
-      messages,
-      stream: true,
-    }),
+    body: JSON.stringify(buildChatRequestBody(config, messages, true)),
     signal,
   });
 
@@ -173,12 +206,14 @@ export async function* streamChat(
         try {
           const json = JSON.parse(payload) as {
             choices?: Array<{
-              delta?: { content?: string };
+              delta?: { content?: string; reasoning_content?: string; reasoning?: string };
               finish_reason?: string | null;
             }>;
           };
-          const delta = json.choices?.[0]?.delta?.content;
-          if (delta) yield delta;
+          const delta = json.choices?.[0]?.delta;
+          const reasoning = delta?.reasoning_content ?? delta?.reasoning;
+          if (reasoning) yield { type: "reasoning", text: reasoning };
+          if (delta?.content) yield { type: "content", text: delta.content };
         } catch {
           // 单行 JSON 解析失败,跳过,继续后续行
         }

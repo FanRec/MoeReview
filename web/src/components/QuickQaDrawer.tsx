@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowDown, Clock3, GripVertical, Pin, RotateCcw, Send, Square, Trash2, X } from "lucide-react";
+import { ArrowDown, Brain, ChevronDown, Clock3, GripVertical, Pin, RotateCcw, Send, Square, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useExamForgeStore } from "../store";
 import type { ClientEvent, QuickQaConfig, QuickQaMessage } from "../types";
 import type { QuickQaRequest, QuoteContext } from "../workspaceStore";
 import { useWorkspaceStore } from "../workspaceStore";
-import { isQuickQaConfigured, streamChat, type ChatMessage } from "../services/quickQa";
+import { buildQuickQaSystemPrompt, isQuickQaConfigured, saveQuickQaConfig, streamChat, type ChatMessage, type ThinkingEffort } from "../services/quickQa";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 
 const THREADS_STORAGE_KEY = "moereview-quick-qa-threads";
@@ -18,6 +18,7 @@ interface QuickQaDrawerProps {
   onClose: () => void;
   pendingQuestion: QuickQaRequest | null;
   config: QuickQaConfig;
+  onConfigChange: (config: QuickQaConfig) => void;
   sendEvent: (event: ClientEvent) => void;
   onOpenSettings: () => void;
 }
@@ -64,6 +65,7 @@ export function QuickQaDrawer({
   onClose,
   pendingQuestion,
   config,
+  onConfigChange,
   sendEvent,
   onOpenSettings,
 }: QuickQaDrawerProps) {
@@ -136,9 +138,10 @@ export function QuickQaDrawer({
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const buildApiMessages = (history: QuickQaMessage[]): ChatMessage[] => {
-    const apiMessages: ChatMessage[] = [];
-    const systemPrompt = configRef.current.systemPrompt?.trim();
-    if (systemPrompt) apiMessages.push({ role: "system", content: systemPrompt });
+    const apiMessages: ChatMessage[] = [{
+      role: "system",
+      content: buildQuickQaSystemPrompt(configRef.current.systemPrompt),
+    }];
     const validHistory = history.filter((message) => !message.error && message.content.trim());
     const source = configRef.current.memory === false
       ? validHistory.slice(-1)
@@ -178,20 +181,22 @@ export function QuickQaDrawer({
     const controller = new AbortController();
     abortRef.current = controller;
     let full = "";
+    let reasoning = "";
     let flushTimer: number | null = null;
 
     const flush = () => {
       flushTimer = null;
-      replaceLastAssistant(full, { streaming: true });
+      replaceLastAssistant(full, { reasoning, streaming: true });
     };
 
     try {
       for await (const chunk of streamChat(currentConfig, apiMessages, controller.signal)) {
-        full += chunk;
+        if (chunk.type === "reasoning") reasoning += chunk.text;
+        else full += chunk.text;
         if (flushTimer === null) flushTimer = window.setTimeout(flush, STREAM_FLUSH_MS);
       }
       if (flushTimer !== null) window.clearTimeout(flushTimer);
-      replaceLastAssistant(full, { streaming: false });
+      replaceLastAssistant(full, { reasoning, streaming: false });
 
       if (full.trim()) {
         sendEvent({
@@ -204,7 +209,7 @@ export function QuickQaDrawer({
     } catch (error) {
       if (flushTimer !== null) window.clearTimeout(flushTimer);
       if (controller.signal.aborted) {
-        replaceLastAssistant(full || "已停止生成", { streaming: false });
+        replaceLastAssistant(full || "已停止生成", { reasoning, streaming: false });
       } else {
         const message = error instanceof Error ? error.message : String(error);
         replaceLastAssistant(`请求失败：${message}`, { streaming: false, error: true });
@@ -229,6 +234,13 @@ export function QuickQaDrawer({
     if (!value || streaming) return;
     setInput("");
     void sendQuestion(value, activeQuotesRef.current);
+  };
+
+  const updateThinking = (patch: Pick<QuickQaConfig, "thinkingEnabled" | "thinkingEffort">) => {
+    if (streaming) return;
+    const next = { ...configRef.current, ...patch };
+    saveQuickQaConfig(next);
+    onConfigChange(next);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -423,6 +435,12 @@ export function QuickQaDrawer({
                     <span>{message.role === "user" ? "问题" : "回答"}</span>
                     {message.role === "assistant" ? (
                       <div className="qa-answer-content">
+                        {message.reasoning && (
+                          <details className="qa-reasoning" open={message.streaming}>
+                            <summary><Brain size={14} />思考过程<ChevronDown size={14} /></summary>
+                            <div>{message.reasoning}</div>
+                          </details>
+                        )}
                         {message.content ? (
                           <MarkdownRenderer
                             content={message.content}
@@ -445,25 +463,43 @@ export function QuickQaDrawer({
           )}
 
           <footer className="qa-drawer-foot">
-            <textarea
-              ref={inputRef}
-              className="qa-drawer-input"
-              placeholder={streaming ? "回答生成中" : "继续追问"}
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={onKeyDown}
-              rows={1}
-              disabled={streaming}
-            />
-            {streaming ? (
-              <button type="button" className="qa-drawer-send" onClick={() => abortRef.current?.abort()} aria-label="停止生成">
-                <Square size={14} fill="currentColor" />
-              </button>
-            ) : (
-              <button type="button" className="qa-drawer-send" onClick={handleSend} disabled={!input.trim()} aria-label="发送追问">
-                <Send size={16} />
-              </button>
-            )}
+            <div className="qa-composer-main">
+              <div className="qa-thinking-controls">
+                <button type="button" className={`qa-thinking-toggle${config.thinkingEnabled ? " active" : ""}`} onClick={() => updateThinking({ thinkingEnabled: !config.thinkingEnabled, thinkingEffort: config.thinkingEffort ?? "medium" })} disabled={streaming} aria-pressed={config.thinkingEnabled}>
+                  <Brain size={14} />思考
+                </button>
+                {config.thinkingEnabled && (
+                  <div className="qa-thinking-effort" aria-label="思考强度">
+                    {(["low", "medium", "high"] as ThinkingEffort[]).map((effort) => (
+                      <button type="button" key={effort} className={config.thinkingEffort === effort ? "active" : ""} onClick={() => updateThinking({ thinkingEnabled: true, thinkingEffort: effort })} disabled={streaming}>
+                        {{ low: "低", medium: "中", high: "高" }[effort]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="qa-composer-input-row">
+                <textarea
+                  ref={inputRef}
+                  className="qa-drawer-input"
+                  placeholder={streaming ? "回答生成中" : "继续追问"}
+                  value={input}
+                  onChange={(event) => setInput(event.target.value)}
+                  onKeyDown={onKeyDown}
+                  rows={1}
+                  disabled={streaming}
+                />
+                {streaming ? (
+                  <button type="button" className="qa-drawer-send" onClick={() => abortRef.current?.abort()} aria-label="停止生成">
+                    <Square size={14} fill="currentColor" />
+                  </button>
+                ) : (
+                  <button type="button" className="qa-drawer-send" onClick={handleSend} disabled={!input.trim()} aria-label="发送追问">
+                    <Send size={16} />
+                  </button>
+                )}
+              </div>
+            </div>
           </footer>
         </>
       )}
