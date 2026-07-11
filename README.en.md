@@ -18,9 +18,9 @@
 </p>
 
 <p align="center">
-  <img alt="Moe powered" src="https://img.shields.io/badge/Moe_powered-ff8fcf?style=for-the-badge" />
-  <img alt="MCP ready" src="https://img.shields.io/badge/MCP_ready-43b3ae?style=for-the-badge" />
-  <img alt="Agent friendly" src="https://img.shields.io/badge/Agent_friendly-8b7cf6?style=for-the-badge" />
+  <a href="#product-preview"><img alt="Moe powered" src="https://img.shields.io/badge/Moe_powered-ff8fcf?style=for-the-badge" /></a>
+  <a href="#configure-the-mcp-adapter"><img alt="MCP ready" src="https://img.shields.io/badge/MCP_ready-43b3ae?style=for-the-badge" /></a>
+  <a href="#optional-agent-skill"><img alt="Agent friendly" src="https://img.shields.io/badge/Agent_friendly-8b7cf6?style=for-the-badge" /></a>
 </p>
 
 <p align="center">
@@ -30,6 +30,7 @@
   <img alt="MCP" src="https://img.shields.io/badge/MCP-agent%20tools-8A2BE2" />
   <img alt="Local first" src="https://img.shields.io/badge/storage-local--first-blue" />
   <img alt="License: GPL v3" src="https://img.shields.io/badge/license-GPLv3-blue" />
+  <a href="https://github.com/FanRec/MoeReview/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/FanRec/MoeReview/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
 </p>
 
 <p align="center">
@@ -39,7 +40,7 @@
 
 <p align="center">
   <sub>Visit counter · third-party Moe Counter requests, not official GitHub Traffic</sub><br />
-  <img alt="MoeReview moe-style visit counter" src="https://count.getloli.com/@FanRec_MoeReview?name=FanRec_MoeReview&amp;theme=moebooru&amp;padding=6&amp;offset=0&amp;align=center&amp;scale=1&amp;pixelated=1&amp;darkmode=auto" />
+  <img alt="MoeReview moe-style visit counter" src="https://count.getloli.com/@FanRec_MoeReview_20260712?name=FanRec_MoeReview_20260712&amp;theme=moebooru&amp;padding=6&amp;offset=0&amp;align=center&amp;scale=1&amp;pixelated=1&amp;darkmode=auto" />
 </p>
 
 > MoeReview is not another chat wrapper. It is closer to a cockpit for AI-assisted studying: the agent handles reasoning and tutoring, while the Hub and Web UI keep sessions, quizzes, history, and interaction state stable.
