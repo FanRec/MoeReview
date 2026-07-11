@@ -29,6 +29,7 @@
 - [架构](#架构)
 - [目录结构](#目录结构)
 - [环境要求](#环境要求)
+- [Agent 自动配置指南](#agent-自动配置指南)
 - [快速启动](#快速启动)
 - [安装与构建](#安装与构建)
 - [启动 Hub](#启动-hub)
@@ -100,6 +101,78 @@ MoeReview 后端拆成两个角色：
 - 一个支持 MCP 的 Agent / 客户端
 
 当前项目优先服务本地单用户场景。账号系统、云同步、权限模型都还没引入。
+
+## Agent 自动配置指南
+
+> 本节专供 Agent 执行。目标是自行完成项目依赖、MCP Adapter 和 `moereview-agent` Skill 的配置，不要求用户手工复制路径或改配置。
+
+### 执行约束
+
+- 先定位仓库根目录，并把后续配置中的路径转换为绝对路径。
+- 修改 Agent 配置前先读取原文件；只合并 MoeReview 配置，禁止覆盖其他 MCP Server 或 Skill。
+- 不提交依赖目录、构建产物、密钥或用户级 Agent 配置。
+- 不要启动第二个 Hub；如果 `http://127.0.0.1:3456/health` 已可访问，直接复用。
+- 若当前 Agent 不是 Codex，请使用该客户端官方支持的等价 MCP/Skill 配置格式，不要猜测配置文件位置。
+
+### 1. 安装并构建
+
+在仓库根目录执行：
+
+```powershell
+node --version
+npm --version
+npm run setup
+npm run build
+```
+
+Node.js 必须为 18 或更高版本。任一命令失败时先报告实际错误，不要继续写入 MCP 配置。
+
+### 2. 安装 Skill
+
+Skill 源目录为 `<repo>/skills/moereview-agent`。对 Codex，将它复制到 `${CODEX_HOME}/skills/moereview-agent`；未设置 `CODEX_HOME` 时使用 `~/.codex/skills/moereview-agent`。更新已有安装时，用仓库版本同步该目录，但不要删除其他 Skill。
+
+安装后必须确认以下文件存在：
+
+```text
+<codex-home>/skills/moereview-agent/SKILL.md
+```
+
+如果当前客户端不能安装 Skill，至少读取仓库内的 `skills/moereview-agent/SKILL.md`，并将其作为使用 MoeReview MCP 时的操作规范。
+
+### 3. 安装 MCP Adapter
+
+Adapter 的启动命令是：
+
+```text
+node <repo-absolute-path>/mcp-server/dist/index.js
+```
+
+Codex 用户应合并以下内容到 `~/.codex/config.toml`（或 `$CODEX_HOME/config.toml`）：
+
+```toml
+[mcp_servers.moereview]
+command = "node"
+args = ["<repo-absolute-path>/mcp-server/dist/index.js"]
+```
+
+将占位符替换为真实绝对路径；Windows 路径建议使用 `/`，例如 `E:/WebProject/LearnBuddy/MoeReview/mcp-server/dist/index.js`。其他 MCP 客户端使用等价配置：server 名为 `moereview`，传输方式为 `stdio`，命令与参数保持一致。
+
+### 4. 启动与验收
+
+Hub 是独立常驻进程。在仓库根目录用独立持久终端（或等价的后台进程管理方式）启动：
+
+```powershell
+npm run start:no-open
+```
+
+然后重启或重新加载 Agent 的 MCP 配置，并依次验证：
+
+1. `http://127.0.0.1:3456/health` 可访问。
+2. MCP Server `moereview` 已连接且能列出工具。
+3. 新会话中可显式调用 `$moereview-agent`。
+4. 调用 MoeReview 的 `prepare_turn`；成功返回绑定状态即配置完成。
+
+如果使用了非默认 Hub 端口，启动 Hub 和 MCP Adapter 时必须设置相同的 `MOEREVIEW_HUB_PORT`。完成后向用户简要报告：Node 版本、构建结果、Skill 安装位置、MCP 配置位置和四项验收结果。
 
 ## 快速启动
 
