@@ -102,7 +102,13 @@ export const useThemeStore = create<ThemeStore>()((set, get) => ({
   safeMode: initialSafeMode,
   future: [],
   setMode: (mode) => set((state) => ({ preferences: { ...state.preferences, mode } })),
-  setActiveTheme: (activeThemeId) => set({ activeThemeId }),
+  setActiveTheme: (activeThemeId) => {
+    const state = get();
+    if (state.safeMode && typeof window !== "undefined") {
+      window.localStorage.setItem(THEME_SAFE_MODE_KEY, "0");
+    }
+    set({ activeThemeId, safeMode: false });
+  },
   updatePreferences: (patch) => set((state) => {
     const preferences = appearancePreferencesSchema.parse({ ...state.preferences, ...patch });
     return { preferences };

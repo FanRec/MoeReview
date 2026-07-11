@@ -25,6 +25,15 @@ describe("theme store", () => {
     expect(state.customThemes[0].builtIn).toBe(false);
   });
 
+  it("leaves safe mode when the user explicitly selects a theme", () => {
+    useThemeStore.setState({ safeMode: true });
+    localStorage.setItem("moereview-theme-safe-mode", "1");
+    useThemeStore.getState().setActiveTheme("swiss-grid");
+    expect(useThemeStore.getState().activeThemeId).toBe("swiss-grid");
+    expect(useThemeStore.getState().safeMode).toBe(false);
+    expect(localStorage.getItem("moereview-theme-safe-mode")).toBe("0");
+  });
+
   it("records changes and supports undo and redo", () => {
     useThemeStore.getState().createEditableCopy();
     useThemeStore.getState().updateToken("color", "page", "#112233");
