@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img alt="Node.js >= 18" src="https://img.shields.io/badge/node-%3E%3D18-339933?logo=node.js&logoColor=white" />
+  <img alt="Node.js 18+" src="https://img.shields.io/badge/node-%3E%3D18-339933?logo=node.js&logoColor=white" />
   <img alt="React" src="https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=111" />
   <img alt="Vite" src="https://img.shields.io/badge/vite-8-646CFF?logo=vite&logoColor=white" />
   <img alt="MCP" src="https://img.shields.io/badge/MCP-agent%20tools-8A2BE2" />
