@@ -32,18 +32,26 @@
   <img alt="License: GPL v3" src="https://img.shields.io/badge/license-GPLv3-blue" />
 </p>
 
-> MoeReview is not another chat wrapper. It is closer to a cockpit for AI-assisted studying: the agent handles reasoning and tutoring, while the Hub and Web UI keep sessions, quizzes, history, and interaction state stable.
+<p align="center">
+  <img alt="GitHub Stars" src="https://img.shields.io/github/stars/FanRec/MoeReview?style=flat-square&amp;label=Stars&amp;color=ff8fcf" />
+  <img alt="Latest Release" src="https://img.shields.io/github/v/release/FanRec/MoeReview?style=flat-square&amp;label=Release&amp;color=43b3ae" />
+</p>
 
 <p align="center">
-  <img alt="Animated MoeReview flow from Agent to workspace to review" src="./docs/assets/moereview-flow.svg" />
+  <sub>Visit counter · third-party Moe Counter requests, not official GitHub Traffic</sub><br />
+  <img alt="MoeReview moe-style visit counter" src="https://count.getloli.com/@FanRec_MoeReview?name=FanRec_MoeReview&amp;theme=moebooru&amp;padding=6&amp;offset=0&amp;align=center&amp;scale=1&amp;pixelated=1&amp;darkmode=auto" />
 </p>
+
+> MoeReview is not another chat wrapper. It is closer to a cockpit for AI-assisted studying: the agent handles reasoning and tutoring, while the Hub and Web UI keep sessions, quizzes, history, and interaction state stable.
 
 ## Product Preview
 
-| Structured learning workspace | Quizzes and contextual Quick QA |
-|:---:|:---:|
-| [![MoeReview structured learning workspace](./docs/assets/moereview-learning-workspace.png)](./docs/assets/moereview-learning-workspace.png) | [![MoeReview quizzes and contextual Quick QA](./docs/assets/moereview-quick-qa.png)](./docs/assets/moereview-quick-qa.png) |
-| Durable learning pages for substantial content | Ask in context, inspect reasoning, and pin useful answers |
+<p align="center">
+  <a href="./docs/assets/moereview-learning-workspace.png"><img alt="MoeReview structured learning workspace" src="./docs/assets/moereview-learning-workspace.png" width="49%" /></a>
+  <a href="./docs/assets/moereview-quick-qa.png"><img alt="MoeReview quizzes and contextual Quick QA" src="./docs/assets/moereview-quick-qa.png" width="49%" /></a>
+</p>
+
+<p align="center"><sub>Structured learning pages · quizzes and Quick QA · one continuous context</sub></p>
 
 ## Table of Contents
 

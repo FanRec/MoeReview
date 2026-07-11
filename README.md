@@ -32,18 +32,26 @@
   <img alt="License: GPL v3" src="https://img.shields.io/badge/license-GPLv3-blue" />
 </p>
 
-> 这不是又一个“聊天窗口套壳”。MoeReview 更像一台学习机甲的驾驶舱：Agent 负责推理和教学，Hub 负责稳定连接，Web UI 负责沉淀、做题、回看和交互。
+<p align="center">
+  <img alt="GitHub Stars" src="https://img.shields.io/github/stars/FanRec/MoeReview?style=flat-square&amp;label=Stars&amp;color=ff8fcf" />
+  <img alt="Latest Release" src="https://img.shields.io/github/v/release/FanRec/MoeReview?style=flat-square&amp;label=Release&amp;color=43b3ae" />
+</p>
 
 <p align="center">
-  <img alt="MoeReview 从 Agent 到学习工作台再到复习的动态流程" src="./docs/assets/moereview-flow.svg" />
+  <sub>访问计数 · 第三方 Moe Counter 请求次数，非 GitHub 官方 Traffic</sub><br />
+  <img alt="MoeReview 萌系访问计数" src="https://count.getloli.com/@FanRec_MoeReview?name=FanRec_MoeReview&amp;theme=moebooru&amp;padding=6&amp;offset=0&amp;align=center&amp;scale=1&amp;pixelated=1&amp;darkmode=auto" />
 </p>
+
+> 这不是又一个“聊天窗口套壳”。MoeReview 更像一台学习机甲的驾驶舱：Agent 负责推理和教学，Hub 负责稳定连接，Web UI 负责沉淀、做题、回看和交互。
 
 ## 产品预览
 
-| 结构化学习工作台 | 测验与即时解惑 |
-|:---:|:---:|
-| [![MoeReview 结构化学习工作台](./docs/assets/moereview-learning-workspace.png)](./docs/assets/moereview-learning-workspace.png) | [![MoeReview 测验与即时解惑](./docs/assets/moereview-quick-qa.png)](./docs/assets/moereview-quick-qa.png) |
-| 长内容沉淀为可回看的学习分页 | 基于当前学习上下文追问、思考与固定笔记 |
+<p align="center">
+  <a href="./docs/assets/moereview-learning-workspace.png"><img alt="MoeReview 结构化学习工作台" src="./docs/assets/moereview-learning-workspace.png" width="49%" /></a>
+  <a href="./docs/assets/moereview-quick-qa.png"><img alt="MoeReview 测验与即时解惑" src="./docs/assets/moereview-quick-qa.png" width="49%" /></a>
+</p>
+
+<p align="center"><sub>结构化学习分页 · 测验与即时解惑 · 围绕当前上下文持续协作</sub></p>
 
 ## 目录
 
