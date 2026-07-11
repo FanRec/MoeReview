@@ -44,7 +44,8 @@
 
 > 这不是又一个“聊天窗口套壳”。MoeReview 更像一台学习机甲的驾驶舱：Agent 负责推理和教学，Hub 负责稳定连接，Web UI 负责沉淀、做题、回看和交互。
 
-## 产品预览
+<a id="产品预览"></a>
+## ✦ 产品预览
 
 <p align="center">
   <a href="./docs/assets/moereview-learning-workspace.png"><img alt="MoeReview 结构化学习工作台" src="./docs/assets/moereview-learning-workspace.png" width="49%" /></a>
@@ -53,7 +54,8 @@
 
 <p align="center"><sub>结构化学习分页 · 测验与即时解惑 · 围绕当前上下文持续协作</sub></p>
 
-## 目录
+<details>
+<summary><strong>◇ 展开目录</strong></summary>
 
 - [产品预览](#产品预览)
 - [它解决什么问题](#它解决什么问题)
@@ -73,18 +75,22 @@
 - [常见问题](#常见问题)
 - [开源前状态](#开源前状态)
 
-## 它解决什么问题
+</details>
 
-很多 AI 学习工具把所有东西都塞进聊天记录里：讲解、题目、答案、状态、提醒混在一起。MoeReview 的思路是把学习流程拆成更稳定的界面层：
+<a id="它解决什么问题"></a>
+## ✦ 它解决什么问题
 
-- 长期有价值的内容进入学习分页。
-- 临时说明和下一步建议进入右侧引导面板。
-- Agent 可以等待用户在网页里答题或发消息。
-- Agent 下线后，网页仍然能打开并回看历史。
+很多 AI 学习工具把讲解、题目、答案、状态和提醒全部塞进聊天记录。MoeReview 将学习流程拆成稳定、可回看的界面层：
 
-换句话说：不要让 Agent 的生命周期绑架学习界面的稳定性。
+- **沉淀**：长期有价值的内容进入学习分页。
+- **引导**：临时状态和下一步建议进入右侧面板。
+- **互动**：Agent 可以等待用户在网页中答题或发消息。
+- **延续**：Agent 下线后，网页仍可打开并回看历史。
 
-## 功能亮点
+> 不要让 Agent 的生命周期绑架学习界面的稳定性。
+
+<a id="功能亮点"></a>
+## ✦ 功能亮点
 
 - 常驻 `MoeReview Hub`，Web 页面不依赖 Agent 启动。
 - 临时 `MCP Agent Adapter`，只负责把 MCP 工具调用转发给 Hub。
@@ -94,10 +100,23 @@
 - 无 Agent 时也能进入欢迎页和回看历史。
 - 默认本地存储，不需要账号或云服务。
 
-## 架构
+<a id="架构"></a>
+## ⌁ 架构
 
-```text
-Browser UI  <-- HTTP / WebSocket -->  MoeReview Hub  <-- HTTP -->  MCP Agent Adapter  <-- stdio -->  Agent
+```mermaid
+flowchart LR
+    Agent["✦ Agent"] <-->|stdio| Adapter["MCP Adapter"]
+    Adapter <-->|HTTP| Hub["MoeReview Hub"]
+    Hub <-->|HTTP / WebSocket| Web["Browser UI"]
+
+    classDef pink fill:#fff0f8,stroke:#ff8fcf,color:#3b2633,stroke-width:2px;
+    classDef mint fill:#ecfbf8,stroke:#43b3ae,color:#183b39,stroke-width:2px;
+    classDef violet fill:#f3f0ff,stroke:#8b7cf6,color:#302a55,stroke-width:2px;
+    classDef neutral fill:#f7f8fb,stroke:#9aa3b2,color:#252a33,stroke-width:2px;
+    class Agent pink;
+    class Adapter violet;
+    class Hub mint;
+    class Web neutral;
 ```
 
 MoeReview 后端拆成两个角色：
@@ -107,7 +126,8 @@ MoeReview 后端拆成两个角色：
 
 这样做的直接收益是：重启 Agent、切换 Agent、结束 Agent 对话，都不会导致网站不可访问。
 
-## 目录结构
+<a id="目录结构"></a>
+## ⌁ 目录结构
 
 ```text
 .
@@ -126,7 +146,8 @@ MoeReview 后端拆成两个角色：
 +-- README.en.md             # 英文文档
 ```
 
-## 环境要求
+<a id="环境要求"></a>
+## ◇ 环境要求
 
 - Node.js 20.19+，或 22.12+
 - npm
@@ -134,7 +155,9 @@ MoeReview 后端拆成两个角色：
 
 当前项目优先服务本地单用户场景。账号系统、云同步、权限模型都还没引入。
 
-## Agent 自动配置指南
+<a id="agent-自动配置指南"></a>
+<details>
+<summary><strong>✦ Agent 自动配置指南</strong> · 环境探测、MCP 与 Skill 接入</summary>
 
 > 本节专供 Agent 执行。MCP 的 `stdio` 接入方式可以跨客户端复用；Skill 并非统一行业标准，必须先探测当前 Agent 的能力，再选择安装、引用或规则降级方案。
 
@@ -239,7 +262,10 @@ npm --prefix mcp-server run hub
 
 完成后向用户简要报告：OS、Node/npm 版本、构建结果、Hub 状态、MCP 配置位置、采用的 Skill 方案及四项验收结果。不得把“读取过 Skill”误报为“已原生安装 Skill”。
 
-## 快速启动
+</details>
+
+<a id="快速启动"></a>
+## ◇ 快速启动
 
 Windows 用户可以直接双击：
 
@@ -280,7 +306,8 @@ npm run start:no-open
 .\scripts\start.ps1 -Port 4567
 ```
 
-## 安装与构建
+<a id="安装与构建"></a>
+## ◇ 安装与构建
 
 安装依赖：
 
@@ -315,7 +342,8 @@ cd ../mcp-server
 npm run build
 ```
 
-## 启动 Hub
+<a id="启动-hub"></a>
+## ◇ 启动 Hub
 
 Hub 默认监听 `3456` 端口，并托管已经构建好的 `web/dist`。
 
@@ -339,7 +367,8 @@ $env:MOEREVIEW_HUB_PORT="4567"
 npm run hub
 ```
 
-## 配置 MCP Adapter
+<a id="配置-mcp-adapter"></a>
+## ⌁ 配置 MCP Adapter
 
 构建 `mcp-server` 后，在你的 MCP 客户端里配置：
 
@@ -369,7 +398,9 @@ node <repo>/mcp-server/dist/index.js
 3. 启动支持 MCP 的 Agent / 客户端。
 4. 打开 `http://localhost:3456`。
 
-## 可选 Agent Skill
+<a id="可选-agent-skill"></a>
+<details>
+<summary><strong>✦ Agent Skill 使用契约</strong> · 工作区路由、性能与修正规范</summary>
 
 仓库内提供了一个可选 Codex skill：
 
@@ -474,7 +505,10 @@ show_result
 
 这两个工具用于少数纠错场景，不用于普通措辞润色或无理由改写历史。
 
-## 核心交互模型
+</details>
+
+<a id="核心交互模型"></a>
+## ✦ 核心交互模型
 
 ### Pages：长期学习记录
 
@@ -523,7 +557,8 @@ MCP 不能反向唤醒一个已经结束的 Agent turn。MoeReview 因此明确�
 只有 `waiting` 可以被 Web 输入立即唤醒。  
 `idle` 和 `working` 状态下，Web 消息会进入队列，等待 Agent 下一轮调用 `get_pending_messages`。
 
-## 常用命令
+<a id="常用命令"></a>
+## ◇ 常用命令
 
 前端：
 
@@ -535,7 +570,8 @@ npm run lint
 npm test
 ```
 
-## 主题系统
+<a id="主题系统"></a>
+## ✦ 主题系统
 
 顶部栏的主题设置提供两种模式：
 
@@ -558,7 +594,8 @@ npm run start
 
 注意：`npm run start` 启动的是 MCP Adapter，不是 Hub。
 
-## 本地数据
+<a id="本地数据"></a>
+## ⌁ 本地数据
 
 MoeReview 默认把运行时数据放在用户目录：
 
@@ -579,7 +616,8 @@ MoeReview 默认把运行时数据放在用户目录：
 
 这些数据不应该提交到 Git。
 
-## 常见问题
+<a id="常见问题"></a>
+## ※ 常见问题
 
 ### 3456 端口被占用
 
@@ -614,7 +652,8 @@ npm run hub
 - `working`：消息已入队，等待 Agent 忙完。
 - `disconnected`：需要重启 MCP Adapter。
 
-## 开源前状态
+<a id="开源前状态"></a>
+## ◇ 开源前状态
 
 MoeReview 仍在快速迭代中，API 和目录结构可能继续变化。当前最重要的设计原则是：
 
@@ -628,6 +667,7 @@ MoeReview 仍在快速迭代中，API 和目录结构可能继续变化。当前
 - standby 取消 / 延长机制
 - 自动生成 MCP 工具文档
 
+<a id="license"></a>
 ## License
 
 本项目使用 [GNU General Public License v3.0](./LICENSE)。

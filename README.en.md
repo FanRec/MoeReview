@@ -44,7 +44,8 @@
 
 > MoeReview is not another chat wrapper. It is closer to a cockpit for AI-assisted studying: the agent handles reasoning and tutoring, while the Hub and Web UI keep sessions, quizzes, history, and interaction state stable.
 
-## Product Preview
+<a id="product-preview"></a>
+## ✦ Product Preview
 
 <p align="center">
   <a href="./docs/assets/moereview-learning-workspace.png"><img alt="MoeReview structured learning workspace" src="./docs/assets/moereview-learning-workspace.png" width="49%" /></a>
@@ -53,7 +54,8 @@
 
 <p align="center"><sub>Structured learning pages · quizzes and Quick QA · one continuous context</sub></p>
 
-## Table of Contents
+<details>
+<summary><strong>◇ Open table of contents</strong></summary>
 
 - [Product Preview](#product-preview)
 - [What it solves](#what-it-solves)
@@ -72,18 +74,22 @@
 - [Troubleshooting](#troubleshooting)
 - [Project status](#project-status)
 
-## What it solves
+</details>
 
-Many AI learning tools put everything into chat: explanations, questions, answers, status updates, and reminders all end up mixed together. MoeReview separates the learning workflow into more stable UI layers:
+<a id="what-it-solves"></a>
+## ✦ What it solves
 
-- durable content goes into learning pages;
-- transient status and next steps go into the side guidance panel;
-- the agent can wait for Web UI answers or messages;
-- the browser can still open and review history when no agent is connected.
+Many AI learning tools mix explanations, questions, answers, status, and reminders into one chat log. MoeReview separates the workflow into stable, reviewable interface layers:
 
-The goal is simple: the learning workspace should not be hostage to the agent process lifecycle.
+- **Preserve**: durable content becomes learning pages.
+- **Guide**: transient status and next steps stay in the side panel.
+- **Interact**: the agent can wait for answers and messages from the Web UI.
+- **Continue**: history remains available when no agent is connected.
 
-## Highlights
+> The learning workspace should not be hostage to the agent process lifecycle.
+
+<a id="highlights"></a>
+## ✦ Highlights
 
 - Long-lived `MoeReview Hub`; the Web UI does not depend on agent startup.
 - Temporary `MCP Agent Adapter`; it only forwards MCP tool calls to the Hub.
@@ -93,10 +99,23 @@ The goal is simple: the learning workspace should not be hostage to the agent pr
 - History review without an active agent connection.
 - Local storage by default; no account or cloud service required.
 
-## Architecture
+<a id="architecture"></a>
+## ⌁ Architecture
 
-```text
-Browser UI  <-- HTTP / WebSocket -->  MoeReview Hub  <-- HTTP -->  MCP Agent Adapter  <-- stdio -->  Agent
+```mermaid
+flowchart LR
+    Agent["✦ Agent"] <-->|stdio| Adapter["MCP Adapter"]
+    Adapter <-->|HTTP| Hub["MoeReview Hub"]
+    Hub <-->|HTTP / WebSocket| Web["Browser UI"]
+
+    classDef pink fill:#fff0f8,stroke:#ff8fcf,color:#3b2633,stroke-width:2px;
+    classDef mint fill:#ecfbf8,stroke:#43b3ae,color:#183b39,stroke-width:2px;
+    classDef violet fill:#f3f0ff,stroke:#8b7cf6,color:#302a55,stroke-width:2px;
+    classDef neutral fill:#f7f8fb,stroke:#9aa3b2,color:#252a33,stroke-width:2px;
+    class Agent pink;
+    class Adapter violet;
+    class Hub mint;
+    class Web neutral;
 ```
 
 The backend is split into two roles:
@@ -106,7 +125,8 @@ The backend is split into two roles:
 
 This separation means restarting or switching agents should not make the website unavailable.
 
-## Repository layout
+<a id="repository-layout"></a>
+## ⌁ Repository layout
 
 ```text
 .
@@ -125,7 +145,8 @@ This separation means restarting or switching agents should not make the website
 +-- README.en.md             # English README
 ```
 
-## Requirements
+<a id="requirements"></a>
+## ◇ Requirements
 
 - Node.js 20.19+ or 22.12+
 - npm
@@ -133,7 +154,8 @@ This separation means restarting or switching agents should not make the website
 
 The project currently targets local single-user use. Account systems, cloud sync, and permission models are not included yet.
 
-## Quick start
+<a id="quick-start"></a>
+## ◇ Quick start
 
 On Windows, double-click:
 
@@ -174,7 +196,8 @@ The quick-start script does not kill port owners automatically. If `3456` is alr
 .\scripts\start.ps1 -Port 4567
 ```
 
-## Install and build
+<a id="install-and-build"></a>
+## ◇ Install and build
 
 Install dependencies:
 
@@ -209,7 +232,8 @@ cd ../mcp-server
 npm run build
 ```
 
-## Start the Hub
+<a id="start-the-hub"></a>
+## ◇ Start the Hub
 
 The Hub serves the built `web/dist` and listens on port `3456` by default.
 
@@ -233,7 +257,8 @@ $env:MOEREVIEW_HUB_PORT="4567"
 npm run hub
 ```
 
-## Configure the MCP Adapter
+<a id="configure-the-mcp-adapter"></a>
+## ⌁ Configure the MCP Adapter
 
 After building `mcp-server`, configure your MCP client to run:
 
@@ -263,7 +288,9 @@ Recommended startup order:
 3. Start your MCP-capable agent/client.
 4. Open `http://localhost:3456`.
 
-## Optional Agent Skill
+<a id="optional-agent-skill"></a>
+<details>
+<summary><strong>✦ Agent Skill contract</strong> · workspace routing and tool discipline</summary>
 
 This repository includes an optional Codex skill:
 
@@ -291,7 +318,10 @@ or point it to:
 skills/moereview-agent/SKILL.md
 ```
 
-## Core interaction model
+</details>
+
+<a id="core-interaction-model"></a>
+## ✦ Core interaction model
 
 ### Pages: durable learning history
 
@@ -340,7 +370,8 @@ MCP cannot reverse-wake an agent turn that has already ended. MoeReview therefor
 Only `waiting` can be woken immediately by Web UI input.  
 In `idle` or `working`, Web messages are queued and should be read later with `get_pending_messages`.
 
-## Useful commands
+<a id="useful-commands"></a>
+## ◇ Useful commands
 
 Frontend:
 
@@ -363,7 +394,8 @@ npm run start
 
 `npm run start` starts the MCP Adapter, not the Hub.
 
-## Local data
+<a id="local-data"></a>
+## ⌁ Local data
 
 MoeReview stores runtime data under the user's home directory:
 
@@ -384,7 +416,8 @@ Session data includes:
 
 Do not commit local runtime data.
 
-## Troubleshooting
+<a id="troubleshooting"></a>
+## ※ Troubleshooting
 
 ### Port 3456 is already in use
 
@@ -419,9 +452,11 @@ Check the session status:
 - `working`: input is queued while the agent is busy.
 - `disconnected`: restart the MCP Adapter.
 
-## Project status
+<a id="project-status"></a>
+## ◇ Project status
 
-## Theme system
+<a id="theme-system"></a>
+## ✦ Theme system
 
 The top-bar theme settings include a quick mode and a full laboratory. Built-in themes remain immutable; laboratory edits create a custom copy with JSONC/CSS editing, history, import/export, and recovery. Open `/?safe-theme=1` or hold `Shift` during startup to recover from a broken custom theme.
 
@@ -439,6 +474,7 @@ Good future improvements:
 - standby cancel/extend controls;
 - generated MCP tool reference docs.
 
+<a id="license"></a>
 ## License
 
 This project is licensed under the [GNU General Public License v3.0](./LICENSE).
