@@ -148,6 +148,7 @@ button {
   width: min(368px, calc(100vw - var(--mr-size-navigation-width)));
   height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr);
   color: var(--mr-color-text);
   background: color-mix(in srgb, var(--mr-color-page-secondary) 94%, transparent);
@@ -205,6 +206,9 @@ button {
 .library-close:hover,
 .trail-drawer-head button:hover { color: var(--mr-color-text); background: var(--mr-color-border); }
 
+.library-head,
+.library-session,
+.library-content { min-width: 0; }
 .library-session { padding: 12px 14px 0; }
 .library-session-trigger {
   width: 100%;
@@ -224,7 +228,7 @@ button {
 .library-session-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-session-trigger svg:last-child { transition: transform 180ms ease; }
 .library-session-trigger svg.rotated { transform: rotate(180deg); }
-.library-session .session-list { margin-top: 8px; }
+.library-session .session-list { width: 100%; min-width: 0; margin-top: 8px; overflow: hidden; }
 .library-content { min-height: 0; overflow: auto; padding: 16px 18px 32px; }
 .library-scrim {
   width: calc(100vw - var(--mr-size-navigation-width));

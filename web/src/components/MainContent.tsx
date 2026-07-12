@@ -66,7 +66,7 @@ function SelectionTools() {
       }
 
       const anchor = activeSelection.anchorNode?.parentElement;
-      if (!anchor?.closest(".document-body, .review-page-body, .quiz-view, .q-card, .result-view")) {
+      if (!anchor?.closest(".learning-canvas")) {
         clear();
         return;
       }
@@ -152,11 +152,11 @@ function LearningContextMenu() {
     const open = (event: MouseEvent) => {
       if (event.shiftKey || isEditingTarget(event.target)) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
-      if (!target?.closest(".document-body, .review-page-body, .quiz-view, .q-card, .result-view")) return;
+      if (!target?.closest(".learning-canvas")) return;
 
       const activeSelection = window.getSelection();
       const selectionAnchor = activeSelection?.anchorNode?.parentElement;
-      const text = selectionAnchor?.closest(".document-body, .review-page-body, .quiz-view, .q-card, .result-view")
+      const text = selectionAnchor?.closest(".learning-canvas")
         ? activeSelection?.toString().trim() ?? ""
         : "";
       const code = target.closest("pre, code")?.textContent?.trim() ?? "";
