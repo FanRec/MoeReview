@@ -1,104 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Focus, Home, Maximize2, Moon, Pause, Play, RotateCcw, Settings, Sun } from "lucide-react";
+import { ChevronDown, Focus, Home, Maximize2, Moon, Settings, Sun } from "lucide-react";
 import { useTheme } from "../hooks/useTheme";
 import { useExamForgeStore } from "../store";
 import type { ClientEvent } from "../types";
 import { useWorkspaceStore } from "../workspaceStore";
-
-function formatTime(seconds: number): string {
-  const safeSeconds = Math.max(0, Math.floor(seconds));
-  const minutes = Math.floor(safeSeconds / 60);
-  const rest = safeSeconds % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
-}
+import { PomodoroTimer } from "./PomodoroTimer";
 
 interface StatusMeta {
   text: string;
   className: string;
-}
-
-const TIMER_STORAGE_KEY = "examforge-study-timer";
-
-interface TimerState {
-  running: boolean;
-  accumulated: number;
-  startTime: number | null;
-}
-
-function loadTimerState(): TimerState {
-  if (typeof window === "undefined") return { running: false, accumulated: 0, startTime: null };
-  try {
-    const raw = window.localStorage.getItem(TIMER_STORAGE_KEY);
-    if (!raw) return { running: false, accumulated: 0, startTime: null };
-    const parsed = JSON.parse(raw) as Partial<TimerState>;
-    return {
-      running: Boolean(parsed.running),
-      accumulated: Number(parsed.accumulated) || 0,
-      startTime: parsed.startTime ?? null,
-    };
-  } catch {
-    return { running: false, accumulated: 0, startTime: null };
-  }
-}
-
-function StudyTimer() {
-  const initial = useRef<TimerState>(loadTimerState());
-  const [running, setRunning] = useState(initial.current.running);
-  const [accumulated, setAccumulated] = useState(initial.current.accumulated);
-  const [startTime, setStartTime] = useState<number | null>(initial.current.startTime);
-  const [, setTick] = useState(0);
-
-  useEffect(() => {
-    if (!running) return undefined;
-    const id = setInterval(() => setTick((n) => n + 1), 1000);
-    return () => clearInterval(id);
-  }, [running]);
-
-  useEffect(() => {
-    window.localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify({ running, accumulated, startTime }));
-  }, [running, accumulated, startTime]);
-
-  const elapsed = accumulated + (running && startTime ? (Date.now() - startTime) / 1000 : 0);
-
-  function toggle(): void {
-    if (running) {
-      if (startTime !== null) setAccumulated((value) => value + (Date.now() - startTime) / 1000);
-      setStartTime(null);
-      setRunning(false);
-      return;
-    }
-    setStartTime(Date.now());
-    setRunning(true);
-  }
-
-  function reset(): void {
-    setRunning(false);
-    setStartTime(null);
-    setAccumulated(0);
-  }
-
-  return (
-    <span className="study-timer" title="学习时长">
-      <button
-        type="button"
-        className="study-timer-btn"
-        onClick={toggle}
-        aria-label={running ? "暂停" : "开始"}
-      >
-        {running ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
-      </button>
-      <span className="study-timer-time">{formatTime(elapsed)}</span>
-      <button
-        type="button"
-        className="study-timer-btn study-timer-reset"
-        onClick={reset}
-        aria-label="重置"
-        title="重置"
-      >
-        <RotateCcw size={14} />
-      </button>
-    </span>
-  );
 }
 
 interface TopBarProps {
@@ -237,7 +147,7 @@ export function TopBar({ sendEvent, onOpenThemeSettings }: TopBarProps) {
         </span>
       </div>
       <div className="topbar-tools">
-        <StudyTimer />
+        <PomodoroTimer />
         <button
           type="button"
           className={`topbar-icon-btn${focusMode ? " active" : ""}`}

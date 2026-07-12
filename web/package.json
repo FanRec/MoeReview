@@ -18,6 +18,7 @@
     "@codemirror/lang-json": "^6.0.2",
     "@uiw/react-codemirror": "^4.25.11",
     "culori": "^4.0.2",
+    "fflate": "^0.8.3",
     "highlight.js": "^11.11.1",
     "jsonc-parser": "^3.3.1",
     "katex": "^0.17.0",
