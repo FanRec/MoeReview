@@ -10,6 +10,7 @@ import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { markBindingDeletedForSession } from "./bindings.js";
+import type { ConversationBindingStatus } from "./bindings.js";
 
 export type AgentConnectionStatus =
   | "offline"
@@ -20,6 +21,7 @@ export type AgentConnectionStatus =
 
 export interface AgentConnectionMeta {
   status: AgentConnectionStatus;
+  bindingState?: ConversationBindingStatus;
   agentId?: string;
   conversationKey?: string;
   clientName?: string;

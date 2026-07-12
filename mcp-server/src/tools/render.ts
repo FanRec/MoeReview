@@ -27,7 +27,7 @@ import {
   listSessions,
   getActiveSessionId,
 } from "../state/sessions.js";
-import type { ToolHandler } from "./types.js";
+import { withConversationContext, type ToolHandler } from "./types.js";
 
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -191,7 +191,7 @@ function assertMarkdownBody(content: string, toolName: string): void {
 /** Schema + handler factory set for render tools. */
 export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHandler }> = {
   show_card: {
-    schema: z.object({
+    schema: withConversationContext({
       title: z.string().describe("Card title shown in the header."),
       content: z.string().describe("Extended Markdown card body. Choose ordinary Markdown first; use semantic directives, KaTeX, Mermaid, or an isolated html-preview only when they materially improve understanding or recall."),
     }),
@@ -217,7 +217,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   },
 
   clear_board: {
-    schema: z.object({}).describe("No parameters."),
+    schema: withConversationContext({}),
     handler: async () => {
       const page = await appendLearningPage({
         id: makeId("page_system"),
@@ -236,7 +236,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   },
 
   show_quiz: {
-    schema: z.object({
+    schema: withConversationContext({
       mode: z.enum(["sequential", "batch"]).optional().describe("Quiz mode. Defaults to sequential."),
       questions: z
         .array(
@@ -277,7 +277,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   },
 
   show_result: {
-    schema: z.object({
+    schema: withConversationContext({
       results: z.array(resultItemSchema).min(1),
       summary: resultSummarySchema.optional(),
     }),
@@ -302,7 +302,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   },
 
   correct_result: {
-    schema: z.object({
+    schema: withConversationContext({
       pageId: z.string().min(1),
       reason: z.string().min(12).describe("Required audit reason for changing a published result page."),
       results: z.array(resultItemSchema).min(1),
@@ -334,7 +334,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   },
 
   supersede_page: {
-    schema: z.object({
+    schema: withConversationContext({
       pageId: z.string().min(1),
       reason: z.string().min(12).describe("Required audit reason. Use only when the page is materially wrong or harmful."),
     }),
@@ -346,7 +346,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   },
 
   create_pages: {
-    schema: z.object({
+    schema: withConversationContext({
       pages: z
         .array(
           z.object({
@@ -382,7 +382,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   },
 
   update_workspace: {
-    schema: z.object({
+    schema: withConversationContext({
       pages: z.array(workspacePageSchema).optional().describe("Optional durable non-quiz pages. Content is plain extended Markdown with optional semantic blocks, KaTeX, Mermaid, or isolated HTML previews, never JSON or an object."),
       guidance: guidanceSchema.optional().describe("Optional side guidance update."),
       progress: progressSchema.optional().describe("Optional transient progress update."),
@@ -461,7 +461,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   },
 
   update_dashboard: {
-    schema: z.object({
+    schema: withConversationContext({
       widgets: z.array(z.any()),
     }),
     handler: async (args) => {
@@ -471,7 +471,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   },
 
   set_progress: {
-    schema: z.object({
+    schema: withConversationContext({
       percent: z.number().min(0).max(100),
       label: z.string().optional(),
     }),
@@ -482,7 +482,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   },
 
   set_session_title: {
-    schema: z.object({
+    schema: withConversationContext({
       title: z.string(),
     }),
     handler: async (args) => {
@@ -500,7 +500,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   },
 
   show_toast: {
-    schema: z.object({
+    schema: withConversationContext({
       text: z.string().describe("Toast message text."),
       toastType: z
         .enum(["info", "success", "warning", "error"])
@@ -529,7 +529,7 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
   },
 
   set_guidance_panel: {
-    schema: z.object({
+    schema: withConversationContext({
       title: z.string().optional().describe("Short heading for the side guidance panel."),
       content: z.string().describe("Transient guidance, status, or next-step text. Markdown is allowed."),
       tone: z

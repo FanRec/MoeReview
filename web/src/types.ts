@@ -154,6 +154,7 @@ export interface SessionMeta {
   lastAgentBoundAt?: number;
   agentConnection?: {
     status: "offline" | "idle" | "waiting" | "working" | "disconnected";
+    bindingState?: "active" | "disconnected" | "replaced" | "deleted";
     agentId?: string;
     conversationKey?: string;
     clientName?: string;
@@ -193,6 +194,7 @@ export type ServerMessage =
       tool: "agent_status_update";
       sessionId: string;
       status: "offline" | "idle" | "waiting" | "working" | "disconnected";
+      bindingState?: "active" | "disconnected" | "replaced" | "deleted";
       agentId?: string;
       conversationKey?: string;
       lastSeenAt?: number;

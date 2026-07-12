@@ -2124,6 +2124,17 @@ body {
   background: var(--mr-color-border);
 }
 
+.session-binding-diagnostic {
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--mr-color-text-secondary);
+}
+
 .session-item-delete {
   flex-shrink: 0;
   width: 28px;

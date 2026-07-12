@@ -8,7 +8,7 @@
  */
 
 import { z } from "zod";
-import type { ToolHandler } from "./types.js";
+import { withConversationContext, type ToolHandler } from "./types.js";
 import {
   readData,
   type WrongAnswerItem,
@@ -73,7 +73,7 @@ export async function buildSessionSnapshot(sessionId: string, limit = 5): Promis
 
 export const dataTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHandler }> = {
   get_session_snapshot: {
-    schema: z.object({
+    schema: withConversationContext({
       includePages: z.boolean().optional(),
       includeWrongAnswers: z.boolean().optional(),
       includeFavorites: z.boolean().optional(),
@@ -90,7 +90,7 @@ export const dataTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHand
   },
 
   get_wrong_answers: {
-    schema: z.object({
+    schema: withConversationContext({
       chapter: z.string().optional().describe("按章节筛选错题。"),
       since: z.string().optional().describe("只返回此时间之后的错题(ISO 日期字符串或时间戳字符串)。"),
     }),
@@ -119,7 +119,7 @@ export const dataTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHand
   },
 
   get_history: {
-    schema: z.object({
+    schema: withConversationContext({
       limit: z.number().int().positive().optional().describe("返回最近多少条,默认 20。"),
     }),
     handler: async (args) => {
@@ -146,7 +146,7 @@ export const dataTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHand
   },
 
   get_qa_history: {
-    schema: z.object({}).describe("无参数。"),
+    schema: withConversationContext({}),
     handler: async () => {
       const qaHistory = await readData<QaItem[]>("qa_memory.json");
       return { qa_history: qaHistory, count: qaHistory.length };
@@ -154,7 +154,7 @@ export const dataTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHand
   },
 
   get_pages: {
-    schema: z.object({
+    schema: withConversationContext({
       limit: z.number().int().positive().optional().describe("返回最近多少页,默认 50。"),
     }),
     handler: async (args) => {
@@ -165,7 +165,7 @@ export const dataTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHand
   },
 
   get_activity_log: {
-    schema: z.object({
+    schema: withConversationContext({
       limit: z.number().int().positive().optional().describe("返回最近多少条活动,默认 100。"),
     }),
     handler: async (args) => {

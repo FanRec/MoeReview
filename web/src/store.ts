@@ -508,6 +508,7 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
                   agentConnection: {
                     ...(session.agentConnection ?? { status: "offline" as const }),
                     status: msg.status,
+                    bindingState: msg.bindingState,
                     agentId: msg.agentId,
                     conversationKey: msg.conversationKey,
                     lastSeenAt: msg.lastSeenAt,

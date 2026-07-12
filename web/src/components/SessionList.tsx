@@ -17,11 +17,21 @@ function isActiveAgent(session: SessionMeta): boolean {
 
 function getAgentStatus(session: SessionMeta): { text: string; online: boolean } | null {
   const status = session.agentConnection?.status ?? "offline";
+  const bindingState = session.agentConnection?.bindingState;
+  if (bindingState === "replaced") return { text: "Replaced", online: false };
+  if (bindingState === "deleted") return { text: "Deleted", online: false };
   if (status === "idle") return { text: "Agent 在线", online: true };
   if (status === "waiting") return { text: "等待回复", online: true };
   if (status === "working") return { text: "生成中", online: true };
   if (status === "disconnected") return { text: "已断开", online: false };
   return null;
+}
+
+function getBindingDiagnostic(session: SessionMeta): string | null {
+  const key = session.agentConnection?.conversationKey;
+  const state = session.agentConnection?.bindingState;
+  if (!key && !state) return null;
+  return [state, key].filter(Boolean).join(" | ");
 }
 
 function buildClaimInstruction(code: string): string {
@@ -102,6 +112,7 @@ export function SessionList({ sendEvent }: SessionListProps) {
             const isCurrent = session.id === currentSessionId;
             const title = session.title?.trim() || "未命名会话";
             const agent = getAgentStatus(session);
+            const bindingDiagnostic = getBindingDiagnostic(session);
             const hasActiveAgent = isActiveAgent(session);
 
             return (
@@ -117,6 +128,7 @@ export function SessionList({ sendEvent }: SessionListProps) {
                       {agent.text}
                     </span>
                   )}
+                  {bindingDiagnostic && <span className="session-binding-diagnostic">{bindingDiagnostic}</span>}
                   <span className="session-item-time">{formatRelativeTime(session.last_access)}</span>
                 </button>
                 <button

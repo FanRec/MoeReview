@@ -2,8 +2,7 @@ const HUB_URL = process.env.MOEREVIEW_HUB_URL ?? "http://localhost:3456";
 
 export interface AgentRegistration {
   agentId: string;
-  conversationKey?: string;
-  boundSessionId?: string;
+  bindingProtocolVersion?: number;
 }
 
 export class HubHttpError extends Error {
@@ -50,12 +49,11 @@ async function requestJson<T>(
 }
 
 export async function registerAgent(clientName = "MCP Agent"): Promise<AgentRegistration> {
-  const conversationKey = process.env.MOEREVIEW_CONVERSATION_KEY;
   return requestJson<AgentRegistration>(
     "/api/agent-connections",
     {
       method: "POST",
-      body: JSON.stringify({ clientName, conversationKey }),
+      body: JSON.stringify({ clientName }),
     },
   );
 }

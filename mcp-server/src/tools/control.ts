@@ -1,33 +1,40 @@
 import { z } from "zod";
-import type { ToolHandler } from "./types.js";
-import {
-  createSession,
-  listSessions,
-  readMeta,
-  updateAgentConnection,
-  withSessionContext,
-} from "../state/sessions.js";
+import { withConversationContext, type ToolHandler } from "./types.js";
+import { listSessions, readMeta, updateAgentConnection, withSessionContext } from "../state/sessions.js";
 import { getAgentContext } from "../state/agentContext.js";
 import { appendLearningPage } from "../state/persistence.js";
 import { drainPendingMessages, hasPendingWaiter, queueLength, waitForResponseResult } from "../state/store.js";
-import { getConversationBinding } from "../state/bindings.js";
+import { getConversationBinding, listConversationReceipts } from "../state/bindings.js";
 import { buildSessionSnapshot } from "./data.js";
 import {
-  bindAgentToSession,
-  bindAgentToConversation,
   broadcastAgentStatus,
   claimSessionForAgent,
-  createBindingForAgent,
   getHubDiagnostics,
+  startConversationForAgent,
 } from "../ws/server.js";
 
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function scoreReceiptMatch(
+  receipt: { bindingState: string; workspace?: string; clientName?: string; title?: string; taskSummary?: string; lastUsedAt: number },
+  input: { workspace?: string; clientName?: string; title?: string; taskSummary?: string },
+): number {
+  let score = 0;
+  if (receipt.bindingState === "active" || receipt.bindingState === "disconnected") score += 10;
+  if (receipt.bindingState === "replaced") score -= 100;
+  if (receipt.bindingState === "deleted") score -= 100;
+  if (input.workspace && receipt.workspace === input.workspace) score += 6;
+  if (input.clientName && receipt.clientName === input.clientName) score += 4;
+  if (input.title && receipt.title === input.title) score += 3;
+  if (input.taskSummary && receipt.taskSummary && receipt.taskSummary.includes(input.taskSummary)) score += 2;
+  return score + Math.min(Math.floor(receipt.lastUsedAt / 1_000_000_000), 1);
+}
+
 export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHandler }> = {
   prepare_turn: {
-    schema: z.object({
+    schema: withConversationContext({
       drainPending: z.boolean().optional().describe("Drain queued Web UI messages. Defaults to true when bound."),
       includeSnapshot: z.boolean().optional().describe("Include a compact session snapshot. Defaults to true when bound."),
       snapshotLimit: z.number().int().positive().max(20).optional().describe("Number of recent items in the compact snapshot."),
@@ -37,8 +44,8 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
       if (!ctx) return { ok: false, bound: false, error: "prepare_turn must run through MoeReview Hub" };
 
       const binding = ctx.conversationKey ? await getConversationBinding(ctx.conversationKey) : null;
-      const bound = Boolean(ctx.boundSessionId && binding && binding.status === "active");
-      if (!bound || !ctx.boundSessionId) {
+      const bound = Boolean(binding && binding.status === "active");
+      if (!bound || !binding) {
         return {
           ok: true,
           bound: false,
@@ -46,11 +53,11 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
           binding,
           pending: { messages: [], count: 0 },
           snapshot: null,
-          instruction: "Bind first with create_conversation_binding for new work or claim_session when the user provides a claim code.",
+          instruction: "Bind first with start_conversation for new work or claim_session when the user provides a claim code.",
         };
       }
 
-      const sessionId = ctx.boundSessionId;
+      const sessionId = binding.sessionId;
       const [session, messages, snapshot] = await Promise.all([
         readMeta(sessionId),
         args.drainPending === false ? Promise.resolve([]) : drainPendingMessages(sessionId),
@@ -75,18 +82,18 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
     },
   },
 
-  create_conversation_binding: {
+  start_conversation: {
     schema: z.object({
       title: z.string().optional(),
-      sessionId: z.string().optional(),
+      taskSummary: z.string().optional(),
     }),
     handler: async (args) => {
       const ctx = getAgentContext();
-      if (!ctx) return { ok: false, error: "create_conversation_binding must run through MoeReview Hub" };
-      const binding = await createBindingForAgent(
+      if (!ctx) return { ok: false, error: "start_conversation must run through MoeReview Hub" };
+      const binding = await startConversationForAgent(
         ctx.agentId,
         args.title as string | undefined,
-        args.sessionId as string | undefined,
+        args.taskSummary as string | undefined,
       );
       const snapshot = await buildSessionSnapshot(binding.sessionId, 3);
       return {
@@ -105,14 +112,17 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
   },
 
   bind_conversation: {
-    schema: z.object({
-      conversationKey: z.string(),
+    schema: withConversationContext({
     }),
     handler: async (args) => {
       const ctx = getAgentContext();
       if (!ctx) return { ok: false, error: "bind_conversation must run through MoeReview Hub" };
-      const binding = await bindAgentToConversation(ctx.agentId, String(args.conversationKey));
-      return { ok: true, ...binding };
+      return {
+        ok: true,
+        conversationKey: ctx.conversationKey,
+        sessionId: ctx.boundSessionId,
+        bindingState: "active",
+      };
     },
   },
 
@@ -120,11 +130,17 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
     schema: z.object({
       code: z.string(),
       title: z.string().optional(),
+      taskSummary: z.string().optional(),
     }),
     handler: async (args) => {
       const ctx = getAgentContext();
       if (!ctx) return { ok: false, error: "claim_session must run through MoeReview Hub" };
-      const binding = await claimSessionForAgent(ctx.agentId, String(args.code), args.title as string | undefined);
+      const binding = await claimSessionForAgent(
+        ctx.agentId,
+        String(args.code),
+        args.title as string | undefined,
+        args.taskSummary as string | undefined,
+      );
       const snapshot = await buildSessionSnapshot(binding.sessionId, 3);
       return {
         ok: true,
@@ -142,40 +158,68 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
   },
 
   get_binding_status: {
-    schema: z.object({}),
+    schema: withConversationContext({}),
     handler: async () => {
       const ctx = getAgentContext();
       if (!ctx) return { ok: false, bound: false, error: "get_binding_status must run through MoeReview Hub" };
       const binding = ctx.conversationKey ? await getConversationBinding(ctx.conversationKey) : null;
       return {
         ok: true,
-        bound: Boolean(ctx.boundSessionId && binding && binding.status === "active"),
+        bound: Boolean(binding && binding.status === "active"),
         agent: ctx,
         binding,
       };
     },
   },
 
-  bind_session: {
+  inspect_conversation_receipts: {
     schema: z.object({
-      sessionId: z.string().optional(),
+      workspace: z.string().optional(),
+      clientName: z.string().optional(),
       title: z.string().optional(),
-      create: z.boolean().optional(),
+      taskSummary: z.string().optional(),
+      limit: z.number().int().positive().max(20).optional(),
+    }),
+    handler: async (args) => {
+      const receipts = await listConversationReceipts();
+      const input = {
+        workspace: (args.workspace as string | undefined) ?? process.cwd(),
+        clientName: args.clientName as string | undefined,
+        title: args.title as string | undefined,
+        taskSummary: args.taskSummary as string | undefined,
+      };
+      const ranked = receipts
+        .filter((receipt) => receipt.bindingState !== "replaced" && receipt.bindingState !== "deleted")
+        .map((receipt) => ({
+          ...receipt,
+          matchScore: scoreReceiptMatch(receipt, input),
+        }))
+        .sort((a, b) => b.matchScore - a.matchScore || b.lastUsedAt - a.lastUsedAt);
+      const limit = (args.limit as number | undefined) ?? 5;
+      return {
+        ok: true,
+        receipts: ranked.slice(0, limit),
+        count: ranked.length,
+        instruction: ranked.length > 0 ? "Use the highest-score receipt, then verify it with get_binding_status." : "No recoverable receipt found; start a new conversation.",
+      };
+    },
+  },
+
+  bind_session: {
+    schema: withConversationContext({
+      sessionId: z.string().optional(),
     }),
     handler: async (args) => {
       const ctx = getAgentContext();
       if (!ctx) return { ok: false, error: "bind_session must run through MoeReview Hub" };
-
-      const session = args.create
-        ? await createSession(args.title as string | undefined)
-        : args.sessionId
-          ? { id: String(args.sessionId) }
-          : ctx.boundSessionId
-            ? { id: ctx.boundSessionId }
-            : await createSession(args.title as string | undefined);
-
-      await bindAgentToSession(ctx.agentId, session.id);
-      return { ok: true, sessionId: session.id };
+      const targetSessionId = args.sessionId ? String(args.sessionId) : ctx.boundSessionId;
+      if (!targetSessionId) {
+        return { ok: false, executed: false, errorCode: "SESSION_MISMATCH", error: "sessionId is required" };
+      }
+      if (ctx.boundSessionId && targetSessionId !== ctx.boundSessionId) {
+        return { ok: false, executed: false, errorCode: "SESSION_MISMATCH", error: "bind_session cannot retarget another session" };
+      }
+      return { ok: true, sessionId: targetSessionId, bindingState: "active" };
     },
   },
 
@@ -191,17 +235,16 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
     schema: z.object({}),
     handler: async () => {
       const ctx = getAgentContext();
-      const sessionId = ctx?.boundSessionId;
       return {
         ok: true,
-        bound: Boolean(sessionId),
+        bound: Boolean(ctx?.boundSessionId),
         agent: ctx,
         diagnostics: getHubDiagnostics(),
-        session: sessionId
+        session: ctx?.boundSessionId
           ? {
-              id: sessionId,
-              pendingWaiter: hasPendingWaiter(sessionId),
-              queuedInMemory: queueLength(sessionId),
+              id: ctx.boundSessionId,
+              pendingWaiter: hasPendingWaiter(ctx.boundSessionId),
+              queuedInMemory: queueLength(ctx.boundSessionId),
             }
           : null,
       };
@@ -209,20 +252,22 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
   },
 
   handoff_session: {
-    schema: z.object({
+    schema: withConversationContext({
       sessionId: z.string(),
     }),
     handler: async (args) => {
       const ctx = getAgentContext();
       if (!ctx) return { ok: false, error: "handoff_session must run through MoeReview Hub" };
       const sessionId = String(args.sessionId);
-      await bindAgentToSession(ctx.agentId, sessionId);
-      return { ok: true, sessionId };
+      if (ctx.boundSessionId && sessionId !== ctx.boundSessionId) {
+        return { ok: false, executed: false, errorCode: "SESSION_MISMATCH", error: "handoff_session no longer retargets conversations" };
+      }
+      return { ok: true, sessionId, bindingState: "active" };
     },
   },
 
   append_system_event: {
-    schema: z.object({
+    schema: withConversationContext({
       title: z.string(),
       text: z.string(),
     }),
@@ -246,9 +291,10 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
       if (ctx) {
         await updateAgentConnection(sessionId, {
           status: "idle",
+          bindingState: "active",
           agentId: ctx.agentId,
-          conversationKey: ctx.conversationKey,
-          lastSeenAt: Date.now(),
+        conversationKey: ctx.conversationKey,
+        lastSeenAt: Date.now(),
         });
         await broadcastAgentStatus(sessionId);
       }
@@ -257,7 +303,7 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
   },
 
   get_pending_messages: {
-    schema: z.object({}),
+    schema: withConversationContext({}),
     handler: async () => {
       const ctx = getAgentContext();
       if (!ctx?.boundSessionId) return { ok: false, error: "no bound MoeReview session", messages: [], count: 0 };
@@ -268,7 +314,7 @@ export const controlTools: Record<string, { schema: z.ZodTypeAny; handler: ToolH
   },
 
   enter_standby: {
-    schema: z.object({
+    schema: withConversationContext({
       reason: z.string().optional(),
       timeoutSeconds: z.number().int().positive().max(1800).optional(),
       maxMessages: z.number().int().positive().max(50).optional(),

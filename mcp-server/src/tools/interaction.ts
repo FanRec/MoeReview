@@ -8,11 +8,11 @@
 import { z } from "zod";
 import { waitForResponseResult } from "../state/store.js";
 import { broadcast } from "../ws/server.js";
-import type { ToolHandler } from "./types.js";
+import { withConversationContext, type ToolHandler } from "./types.js";
 
 export const interactionTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHandler }> = {
   wait_for_response: {
-    schema: z.object({
+    schema: withConversationContext({
       timeout: z
         .number()
         .int()
@@ -38,7 +38,7 @@ export const interactionTools: Record<string, { schema: z.ZodTypeAny; handler: T
   },
 
   ask_choice: {
-    schema: z.object({
+    schema: withConversationContext({
       question: z.string(),
       options: z.array(z.string()),
     }),

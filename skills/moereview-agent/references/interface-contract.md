@@ -6,7 +6,7 @@ Use MoeReview as the user's primary learning workspace. Agent chat should stay s
 
 ### `prepare_turn`
 
-Start each Agent turn with `prepare_turn` when available.
+Start each Agent turn with `prepare_turn` when a `MOEREVIEW_BINDING` block is known.
 
 It replaces the common sequence:
 
@@ -20,6 +20,8 @@ Typical arguments:
 
 ```json
 {
+  "conversationKey": "mrconv_xxx",
+  "expectedSessionId": "session_xxx",
   "drainPending": true,
   "includeSnapshot": true,
   "snapshotLimit": 3
@@ -28,7 +30,9 @@ Typical arguments:
 
 Rules:
 
-- If `bound: false`, bind with `create_conversation_binding` for new work or `claim_session` when the user provides a claim code.
+- If unbound or missing a key, recover with `inspect_conversation_receipts` only when there is one high-confidence candidate; otherwise call `start_conversation` for new work.
+- Use `claim_session` when the user provides a claim code for an existing frontend session.
+- Every session-level tool call must include `conversationKey` and should include `expectedSessionId`.
 - Handle `pending.messages` before creating new pages.
 - Use the compact `snapshot` for orientation.
 - Call `get_session_snapshot` only when deeper history is needed.

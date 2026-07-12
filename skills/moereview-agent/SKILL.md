@@ -9,11 +9,23 @@ Use MoeReview as the primary learning workspace interface, not as a teaching-met
 
 ## Operating Rules
 
-1. Start each Agent turn by calling `prepare_turn` when available. It replaces separate `get_binding_status`, `get_pending_messages`, and light snapshot reads.
-2. Bind the Agent conversation before doing session work. If unbound, use `create_conversation_binding` for new work, or `claim_session` when the user gives a MoeReview claim code.
-3. After `claim_session`, call `get_session_snapshot` before continuing so the Agent can recover context from pages, wrong answers, favorites, QA history, and activity.
+1. Preserve the latest `MOEREVIEW_BINDING` block as critical task state across summaries and context compaction.
+2. Start each Agent turn by calling `prepare_turn` with the current `conversationKey` and `expectedSessionId` when a binding is known. It replaces separate `get_binding_status`, `get_pending_messages`, and light snapshot reads.
+3. Bind the Agent conversation before doing session work. If unbound, use `start_conversation` for new work, or `claim_session` when the user gives a MoeReview claim code.
+4. After `start_conversation` or `claim_session`, store the returned block in Agent context:
+
+```text
+MOEREVIEW_BINDING
+conversationKey: <conversationKey>
+sessionId: <sessionId>
+title: <session title>
+```
+
+5. Every session-level MoeReview tool call must include `conversationKey` and should include `expectedSessionId`. Never infer a key from MCP process state, the active frontend page, or the most recent session.
+6. If the key is missing, call `inspect_conversation_receipts`; only reuse a single high-confidence active/disconnected receipt after verifying it with `get_binding_status`. If recovery is ambiguous, call `start_conversation` rather than guessing.
+7. After `claim_session`, call `get_session_snapshot` before continuing so the Agent can recover context from pages, wrong answers, favorites, QA history, and activity.
 4. Treat Web, Agent conversation, MCP connection, and Hub state as separate. The Web page a user is viewing is not automatically the Agent conversation's bound session.
-5. Web-first rule: put substantive explanations, summaries, quizzes, grading, correction, plans, and review artifacts into MoeReview pages or guidance. Keep Agent-chat replies short: status, tool failure details, or a pointer that the Web UI was updated.
+9. Web-first rule: put substantive explanations, summaries, quizzes, grading, correction, plans, and review artifacts into MoeReview pages or guidance. Keep Agent-chat replies short: status, tool failure details, or a pointer that the Web UI was updated.
 6. Do not answer a learning request only in Agent chat when MoeReview is healthy and bound. If the answer is worth reading, reviewing, practicing, or grading, render it through MoeReview.
 7. Route output by weight: use `update_workspace.guidance` for short answers, current status, next steps, and lightweight reminders; use `update_workspace.pages` for durable explanations, summaries, plans, mistake reviews, and materials worth revisiting.
 8. Use Agent chat as a full-answer fallback only when MoeReview is unavailable, unbound and cannot be bound, the user explicitly asks for chat-only output, or the same relevant tool path fails repeatedly.
@@ -23,17 +35,19 @@ Use MoeReview as the primary learning workspace interface, not as a teaching-met
 12. Never pass natural-language grading lists as `show_result.results`; use `summary.feedback` or `summary.grading_notes` for narrative feedback.
 13. Use `correct_result` or `supersede_page` only with a concrete reason when previously published durable content is materially wrong.
 14. Do not write low-value chatter into pages. Keep acknowledgements, "I am working on it", and brief navigation hints out of the learning timeline.
-15. If Hub or connection state is unhealthy, report it plainly and do not pretend the browser was updated.
-16. Before authoring substantive pages, read `references/content-authoring.md` and choose the smallest format that improves understanding or recall.
+15. On `BINDING_REPLACED`, stop writing to that session and explain that another Agent conversation has taken over. Do not auto-claim or retarget the old key.
+16. If Hub or connection state is unhealthy, report it plainly and do not pretend the browser was updated.
+17. Before authoring substantive pages, read `references/content-authoring.md` and choose the smallest format that improves understanding or recall.
 
 ## Standard Turn Pattern
 
 Use this as an interface pattern, not as a teaching strategy:
 
 ```text
-1. prepare_turn
-2. if unbound: create_conversation_binding for new work, or claim_session when the user provides a claim code
-3. if just claimed an existing session: get_session_snapshot
+1. prepare_turn with current conversationKey/expectedSessionId when known
+2. if unbound: start_conversation for new work, or claim_session when the user provides a claim code
+3. record/update the MOEREVIEW_BINDING block from the tool response
+4. if just claimed an existing session: get_session_snapshot
 4. handle `prepare_turn.pending.messages` if present
 5. inspect context/history only if useful for the user's request
 6. perform the requested teaching/review/answering work using the user's preferred method

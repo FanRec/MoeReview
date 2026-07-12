@@ -14,28 +14,28 @@ Do not collapse these into one "current session" concept.
 MoeReview binds Agent conversations to frontend learning sessions:
 
 ```text
-conversationKey <-> sessionId
+Agent conversation -> immutable conversationKey -> sessionId
 ```
 
-`agentId` is only a temporary MCP connection id. It can disconnect, reconnect, or be replaced. Do not treat it as the durable identity.
+`agentId` is only a temporary MCP connection id. It can disconnect, reconnect, or be replaced. Do not treat it as the durable identity or a session router.
 
 ## Routing Rules
 
-- Agent tools operate on the session bound to the Agent conversation.
+- Agent tools operate on the session resolved from the explicit `conversationKey` argument.
 - Web currently viewed session is browser-local state.
 - Web switching sessions should not automatically switch Agent work.
-- New Agent conversation work should call `create_conversation_binding`.
+- New Agent conversation work should call `start_conversation`.
 - Existing Web session takeover should use a frontend claim code and `claim_session`.
 - Do not silently bind to the most recent session.
-- `bind_conversation` is an advanced/debug path for a known `conversationKey`, not the normal user flow.
+- `bind_conversation` only validates a known `conversationKey`; it must not retarget the key to another session.
 
 ## Recovery Rules
 
-- If the Agent forgets context but the MCP connection remains alive, call `get_binding_status`; the Hub should still know the bound session.
-- If the Agent is unbound after reconnect or compression, ask the user to generate a Web claim code and call `claim_session`.
+- If the Agent forgets context, call `inspect_conversation_receipts`; only reuse a single high-confidence active/disconnected receipt after verifying it with `get_binding_status`.
+- If recovery is ambiguous, call `start_conversation` rather than guessing or using the most recent session.
 - After `claim_session`, call `get_session_snapshot` before continuing.
-- If a tool reports `this conversation has been replaced`, stop writing to that session and ask the user whether to create or claim another session.
-- If a tool reports the bound session was deleted, do not recreate it. Ask the user to create or claim another session.
+- If a tool reports `BINDING_REPLACED`, stop writing to that session. Do not auto-claim it back.
+- If a tool reports `SESSION_DELETED`, do not recreate it under the old key. Start or claim another session.
 
 ## Status Semantics
 

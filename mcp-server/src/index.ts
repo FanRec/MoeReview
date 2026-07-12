@@ -28,9 +28,7 @@ async function main(): Promise<void> {
       const registration = await registerAgent(clientName);
       agentId = registration.agentId;
       console.error(
-        registration.boundSessionId
-          ? `[moereview] Connected to Hub as ${registration.agentId}, bound session ${registration.boundSessionId}.`
-          : `[moereview] Connected to Hub as ${registration.agentId}, currently unbound. Use create_conversation_binding or claim_session.`,
+        `[moereview] Connected to Hub as ${registration.agentId}. Use start_conversation or claim_session to create a conversation binding.`,
       );
       return agentId;
     } catch (error) {
@@ -90,9 +88,7 @@ async function main(): Promise<void> {
     const registration = await registerAgent(clientName);
     agentId = registration.agentId;
     console.error(
-      registration.boundSessionId
-        ? `[moereview] Connected to Hub as ${registration.agentId}, bound session ${registration.boundSessionId}.`
-        : `[moereview] Connected to Hub as ${registration.agentId}, currently unbound. Use create_conversation_binding or claim_session.`,
+      `[moereview] Connected to Hub as ${registration.agentId}. Use start_conversation or claim_session to create a conversation binding.`,
     );
   } catch (error) {
     console.error(

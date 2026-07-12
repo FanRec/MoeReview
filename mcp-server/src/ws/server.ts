@@ -19,8 +19,8 @@ import {
 } from "../state/persistence.js";
 import { clearSessionRuntimeState, pushEvent } from "../state/store.js";
 import {
-  assertSessionBindable,
-  assertAgentOwnsActiveBinding,
+  BINDING_PROTOCOL_VERSION,
+  ConversationBindingError,
   consumeSessionClaimCode,
   createConversationBinding,
   createSessionClaimCode,
@@ -30,7 +30,9 @@ import {
   markBindingDisconnected,
   replaceActiveBindingForSession,
   replaceBindingsForSession,
+  resolveConversationBinding,
   type ConversationBinding,
+  type BindingEcho,
 } from "../state/bindings.js";
 import {
   clearAgentConnection,
@@ -78,8 +80,6 @@ interface WebClient {
 
 interface AgentClient {
   agentId: string;
-  conversationKey?: string;
-  boundSessionId?: string;
   clientName: string;
   connectedAt: number;
   lastSeenAt: number;
@@ -153,25 +153,33 @@ function statusForBinding(binding: ConversationBinding | undefined): AgentConnec
   return "idle";
 }
 
+function shortKey(conversationKey: string | undefined): string | undefined {
+  if (!conversationKey) return undefined;
+  if (conversationKey.length <= 14) return conversationKey;
+  return `${conversationKey.slice(0, 10)}...${conversationKey.slice(-4)}`;
+}
+
 async function listSessionsWithConnection(): Promise<SessionMeta[]> {
   const [sessions, bindings] = await Promise.all([listSessions(), listConversationBindings()]);
   return sessions.map((session) => {
     const binding = bindings.find(
       (item) => item.sessionId === session.id && item.status !== "deleted" && item.status !== "replaced",
     );
+    const diagnosticBinding = binding ?? bindings.find((item) => item.sessionId === session.id);
     const status = statusForBinding(binding);
     return {
       ...session,
-      agentConnection: binding
+      agentConnection: diagnosticBinding
         ? {
             ...(session.agentConnection ?? { status }),
             status: isLiveStatus(session.agentConnection?.status) && status === "idle"
               ? session.agentConnection?.status ?? status
               : status,
-            agentId: binding.agentId,
-            conversationKey: binding.conversationKey,
-            clientName: binding.clientName,
-            lastSeenAt: binding.lastSeenAt,
+            bindingState: diagnosticBinding.status,
+            agentId: binding?.agentId,
+            conversationKey: shortKey(diagnosticBinding.conversationKey),
+            clientName: diagnosticBinding.clientName,
+            lastSeenAt: diagnosticBinding.lastSeenAt,
           }
         : { status: "offline" },
     };
@@ -206,12 +214,16 @@ async function broadcastGuidance(sessionId: string): Promise<void> {
 
 export async function broadcastAgentStatus(sessionId: string): Promise<void> {
   const meta = await readMeta(sessionId);
+  const binding = meta?.agentConnection?.conversationKey
+    ? await getConversationBinding(meta.agentConnection.conversationKey)
+    : null;
   broadcast({
     tool: "agent_status_update",
     sessionId,
     status: meta?.agentConnection?.status ?? "offline",
+    bindingState: binding?.status ?? meta?.agentConnection?.bindingState,
     agentId: meta?.agentConnection?.agentId,
-    conversationKey: meta?.agentConnection?.conversationKey,
+    conversationKey: shortKey(meta?.agentConnection?.conversationKey),
     lastSeenAt: meta?.agentConnection?.lastSeenAt,
   });
   await broadcastSessionsUpdate(sessionId);
@@ -234,11 +246,10 @@ export function getConnectionDiagnostics(): {
 
 export function getHubDiagnostics(): Record<string, unknown> {
   return {
+    bindingProtocolVersion: BINDING_PROTOCOL_VERSION,
     webClients: webClients.size,
     agents: Array.from(agents.values()).map((agent) => ({
       agentId: agent.agentId,
-      conversationKey: agent.conversationKey,
-      boundSessionId: agent.boundSessionId,
       clientName: agent.clientName,
       connectedAt: agent.connectedAt,
       lastSeenAt: agent.lastSeenAt,
@@ -247,134 +258,124 @@ export function getHubDiagnostics(): Record<string, unknown> {
   };
 }
 
-export async function bindAgentToSession(agentId: string, sessionId: string): Promise<void> {
-  const agent = agents.get(agentId);
-  if (!agent) throw new Error(`agent not found: ${agentId}`);
-  await ensureSession(sessionId);
-  await assertSessionBindable(sessionId, agent.conversationKey);
-  const binding = await createConversationBinding({
-    sessionId,
-    title: (await readMeta(sessionId))?.title,
-    conversationKey: agent.conversationKey,
-    clientName: agent.clientName,
-  });
-  await markBindingConnected(binding.conversationKey, agentId, agent.clientName);
-  agent.conversationKey = binding.conversationKey;
-  agent.boundSessionId = sessionId;
+async function activateBindingForAgent(agent: AgentClient, binding: ConversationBinding): Promise<ConversationBinding> {
+  const connected = await markBindingConnected(binding.conversationKey, agent.agentId, agent.clientName);
   agent.lastSeenAt = Date.now();
-  await updateAgentConnection(sessionId, {
+  await updateAgentConnection(binding.sessionId, {
     status: "idle",
-    agentId,
-    conversationKey: agent.conversationKey,
-    clientName: agent.clientName,
-    connectedAt: agent.connectedAt,
-    lastSeenAt: agent.lastSeenAt,
-  });
-  await broadcastAgentStatus(sessionId);
-}
-
-async function disconnectSessionAgent(sessionId: string): Promise<void> {
-  const meta = await readMeta(sessionId);
-  const oldAgentId = meta?.agentConnection?.agentId;
-  if (oldAgentId) {
-    const oldAgent = agents.get(oldAgentId);
-    if (oldAgent) {
-      oldAgent.conversationKey = undefined;
-      oldAgent.boundSessionId = undefined;
-    }
-  }
-  await updateAgentConnection(sessionId, {
-    status: "disconnected",
-    lastSeenAt: Date.now(),
-  });
-  await broadcastAgentStatus(sessionId);
-}
-
-async function setAgentStatus(agent: AgentClient, status: AgentConnectionStatus): Promise<void> {
-  agent.lastSeenAt = Date.now();
-  if (!agent.boundSessionId) return;
-  await updateAgentConnection(agent.boundSessionId, {
-    status,
+    bindingState: connected.status,
     agentId: agent.agentId,
-    conversationKey: agent.conversationKey,
+    conversationKey: binding.conversationKey,
     clientName: agent.clientName,
     connectedAt: agent.connectedAt,
     lastSeenAt: agent.lastSeenAt,
   });
-  await broadcastAgentStatus(agent.boundSessionId);
-}
-
-async function touchAgentHeartbeat(agent: AgentClient): Promise<void> {
-  agent.lastSeenAt = Date.now();
-  if (!agent.boundSessionId) return;
-  const meta = await readMeta(agent.boundSessionId);
-  await updateAgentConnection(agent.boundSessionId, {
-    status: meta?.agentConnection?.status ?? "idle",
-    agentId: agent.agentId,
-    conversationKey: agent.conversationKey,
-    clientName: agent.clientName,
-    connectedAt: agent.connectedAt,
-    lastSeenAt: agent.lastSeenAt,
-  });
-  await broadcastAgentStatus(agent.boundSessionId);
-}
-
-async function attachAgentToConversation(agent: AgentClient, conversationKey: string): Promise<void> {
-  const binding = await getConversationBinding(conversationKey);
-  if (!binding || binding.status === "deleted") throw new Error("conversation binding not found");
-  await bindAgentToSession(agent.agentId, binding.sessionId);
-}
-
-export async function createBindingForAgent(
-  agentId: string,
-  title?: string,
-  sessionId?: string,
-): Promise<{ conversationKey: string; sessionId: string }> {
-  const agent = agents.get(agentId);
-  if (!agent) throw new Error(`agent not found: ${agentId}`);
-  const session = sessionId ? await ensureSession(sessionId) : await createSession(title);
-  const binding = await createConversationBinding({
-    sessionId: session.id,
-    title: title ?? session.title,
-    conversationKey: agent.conversationKey,
-    clientName: agent.clientName,
-  });
-  await attachAgentToConversation(agent, binding.conversationKey);
-  return { conversationKey: binding.conversationKey, sessionId: binding.sessionId };
+  await broadcastAgentStatus(binding.sessionId);
+  return connected;
 }
 
 export async function bindAgentToConversation(
   agentId: string,
   conversationKey: string,
-): Promise<{ conversationKey: string; sessionId: string }> {
+  expectedSessionId?: string,
+): Promise<{ conversationKey: string; sessionId: string; bindingState: ConversationBinding["status"] }> {
   const agent = agents.get(agentId);
   if (!agent) throw new Error(`agent not found: ${agentId}`);
-  await attachAgentToConversation(agent, conversationKey);
-  if (!agent.conversationKey || !agent.boundSessionId) throw new Error("failed to bind conversation");
-  return { conversationKey: agent.conversationKey, sessionId: agent.boundSessionId };
+  const { binding } = await resolveConversationBinding({ conversationKey, expectedSessionId });
+  if (binding.status === "active" && binding.agentId && binding.agentId !== agent.agentId) {
+    throw new ConversationBindingError("BINDING_REPLACED", "this conversation is controlled by another Agent connection");
+  }
+  const connected = await activateBindingForAgent(agent, binding);
+  return { conversationKey: connected.conversationKey, sessionId: connected.sessionId, bindingState: connected.status };
+}
+
+async function disconnectSessionAgent(sessionId: string): Promise<void> {
+  const meta = await readMeta(sessionId);
+  const oldAgentId = meta?.agentConnection?.agentId;
+  if (oldAgentId) await markBindingDisconnected(oldAgentId);
+  await updateAgentConnection(sessionId, {
+    status: "disconnected",
+    bindingState: "disconnected",
+    lastSeenAt: Date.now(),
+  });
+  await broadcastAgentStatus(sessionId);
+}
+
+async function setAgentStatus(
+  agent: AgentClient,
+  binding: ConversationBinding,
+  status: AgentConnectionStatus,
+): Promise<void> {
+  agent.lastSeenAt = Date.now();
+  await updateAgentConnection(binding.sessionId, {
+    status,
+    bindingState: binding.status,
+    agentId: agent.agentId,
+    conversationKey: binding.conversationKey,
+    clientName: agent.clientName,
+    connectedAt: agent.connectedAt,
+    lastSeenAt: agent.lastSeenAt,
+  });
+  await broadcastAgentStatus(binding.sessionId);
+}
+
+async function touchAgentHeartbeat(agent: AgentClient): Promise<void> {
+  agent.lastSeenAt = Date.now();
+}
+
+export async function startConversationForAgent(
+  agentId: string,
+  title?: string,
+  taskSummary?: string,
+): Promise<{ conversationKey: string; sessionId: string; bindingState: ConversationBinding["status"]; receiptPath: string }> {
+  const agent = agents.get(agentId);
+  if (!agent) throw new Error(`agent not found: ${agentId}`);
+  const session = await createSession(title);
+  const binding = await createConversationBinding({
+    sessionId: session.id,
+    title: title ?? session.title,
+    clientName: agent.clientName,
+    taskSummary,
+    workspace: process.cwd(),
+  });
+  const connected = await activateBindingForAgent(agent, binding);
+  return {
+    conversationKey: connected.conversationKey,
+    sessionId: connected.sessionId,
+    bindingState: connected.status,
+    receiptPath: `~/.moereview/conversations/${connected.conversationKey}.json`,
+  };
 }
 
 export async function claimSessionForAgent(
   agentId: string,
   code: string,
   title?: string,
-): Promise<{ conversationKey: string; sessionId: string }> {
+  taskSummary?: string,
+): Promise<{ conversationKey: string; sessionId: string; bindingState: ConversationBinding["status"]; receiptPath: string }> {
   const agent = agents.get(agentId);
   if (!agent) throw new Error(`agent not found: ${agentId}`);
   const claim = await consumeSessionClaimCode(code);
   const session = await ensureSession(claim.sessionId);
   const meta = await readMeta(session.id);
-  const hasLiveAgent = ["idle", "waiting", "working"].includes(meta?.agentConnection?.status ?? "");
-  if (!hasLiveAgent) {
-    await replaceBindingsForSession(session.id, ["active", "disconnected"]);
-  }
+  await replaceBindingsForSession(session.id, ["active", "disconnected"]);
+  const oldAgentId = meta?.agentConnection?.agentId;
+  if (oldAgentId) await clearAgentConnection(oldAgentId);
   const binding = await createConversationBinding({
     sessionId: session.id,
     title: title ?? session.title,
     clientName: agent.clientName,
+    taskSummary,
+    workspace: process.cwd(),
   });
-  await attachAgentToConversation(agent, binding.conversationKey);
-  return { conversationKey: binding.conversationKey, sessionId: binding.sessionId };
+  const connected = await activateBindingForAgent(agent, binding);
+  await broadcastSessionsUpdate(session.id);
+  return {
+    conversationKey: connected.conversationKey,
+    sessionId: connected.sessionId,
+    bindingState: connected.status,
+    receiptPath: `~/.moereview/conversations/${connected.conversationKey}.json`,
+  };
 }
 
 async function registerAgent(body: Record<string, unknown>): Promise<AgentClient> {
@@ -382,19 +383,11 @@ async function registerAgent(body: Record<string, unknown>): Promise<AgentClient
   const now = Date.now();
   const agent: AgentClient = {
     agentId,
-    conversationKey: typeof body.conversationKey === "string" ? body.conversationKey : undefined,
     clientName: String(body.clientName ?? "MCP Agent"),
     connectedAt: now,
     lastSeenAt: now,
   };
   agents.set(agentId, agent);
-  if (agent.conversationKey) {
-    await attachAgentToConversation(agent, agent.conversationKey).catch((error) => {
-      console.error(`[moereview] conversation auto-bind failed: ${error instanceof Error ? error.message : String(error)}`);
-      agent.conversationKey = undefined;
-      agent.boundSessionId = undefined;
-    });
-  }
   return agent;
 }
 
@@ -405,44 +398,93 @@ async function callTool(agent: AgentClient, body: Record<string, unknown>): Prom
 
   const args = (body.args ?? {}) as Record<string, unknown>;
   const unboundTools = new Set([
-    "create_conversation_binding",
-    "bind_conversation",
+    "start_conversation",
     "claim_session",
+    "inspect_conversation_receipts",
     "list_sessions",
     "get_connection_status",
-    "get_binding_status",
-    "prepare_turn",
-    "show_toast",
+    "run_code",
   ]);
-  if (!agent.boundSessionId && !unboundTools.has(tool)) {
+  const readOnlyBindingTools = new Set(["prepare_turn", "get_binding_status"]);
+
+  if (unboundTools.has(tool)) {
+    return withAgentContext({ agentId: agent.agentId }, () => def.handler(args));
+  }
+
+  const rawConversationKey = typeof args.conversationKey === "string" ? args.conversationKey : "";
+  const expectedSessionId = typeof args.expectedSessionId === "string" ? args.expectedSessionId : undefined;
+  let binding: ConversationBinding;
+  let bindingEcho: BindingEcho;
+  try {
+    const resolved = await resolveConversationBinding({
+      conversationKey: rawConversationKey,
+      expectedSessionId,
+    });
+    binding = resolved.binding;
+    bindingEcho = resolved.bindingEcho;
+
+    if (binding.status === "active" && binding.agentId && binding.agentId !== agent.agentId) {
+      throw new ConversationBindingError(
+        "BINDING_REPLACED",
+        "this MoeReview conversation is controlled by another Agent connection",
+      );
+    }
+    if (!readOnlyBindingTools.has(tool)) {
+      binding = await activateBindingForAgent(agent, binding);
+      bindingEcho = {
+        conversationKey: binding.conversationKey,
+        sessionId: binding.sessionId,
+        sessionTitle: binding.title,
+        bindingState: binding.status,
+      };
+    }
+  } catch (error) {
+    if (error instanceof ConversationBindingError) {
+      return {
+        ok: false,
+        executed: false,
+        errorCode: error.code,
+        error: error.message,
+      };
+    }
+    throw error;
+  }
+
+  if (readOnlyBindingTools.has(tool)) {
+    const context =
+      binding.status === "active"
+        ? { agentId: agent.agentId, conversationKey: binding.conversationKey, boundSessionId: binding.sessionId }
+        : { agentId: agent.agentId, conversationKey: binding.conversationKey };
+    const result = await withAgentContext(
+      context,
+      () => (context.boundSessionId ? withSessionContext(context.boundSessionId, () => def.handler(args)) : def.handler(args)),
+    );
     return {
-      ok: false,
-      error: "MoeReview Agent is not bound. Use create_conversation_binding, bind_conversation, or claim_session first.",
+      ...result,
+      bindingEcho,
+      bindingProtocolVersion: BINDING_PROTOCOL_VERSION,
     };
   }
+
   const status: AgentConnectionStatus =
     tool === "wait_for_response" || tool === "ask_choice" || tool === "enter_standby"
       ? "waiting"
       : "working";
-  await setAgentStatus(agent, status);
+  await setAgentStatus(agent, binding, status);
 
   try {
-    if (agent.boundSessionId) {
-      await assertAgentOwnsActiveBinding(agent.agentId, agent.conversationKey, agent.boundSessionId);
-    }
-    const result = agent.boundSessionId
-      ? await withAgentContext(
-          { agentId: agent.agentId, conversationKey: agent.conversationKey, boundSessionId: agent.boundSessionId },
-          () => withSessionContext(agent.boundSessionId as string, () => def.handler(args)),
-        )
-      : await withAgentContext(
-          { agentId: agent.agentId, conversationKey: agent.conversationKey },
-          () => def.handler(args),
-        );
-    await setAgentStatus(agent, "idle");
-    return result;
+    const result = await withAgentContext(
+      { agentId: agent.agentId, conversationKey: binding.conversationKey, boundSessionId: binding.sessionId },
+      () => withSessionContext(binding.sessionId, () => def.handler(args)),
+    );
+    await setAgentStatus(agent, binding, "idle");
+    return {
+      ...result,
+      bindingEcho,
+      bindingProtocolVersion: BINDING_PROTOCOL_VERSION,
+    };
   } catch (error) {
-    await setAgentStatus(agent, "idle");
+    await setAgentStatus(agent, binding, "idle");
     throw error;
   }
 }
@@ -692,7 +734,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, pa
 
   if (path === "/api/agent-connections" && method === "POST") {
     const agent = await registerAgent(await readBody(req));
-    json(res, 200, { agentId: agent.agentId, conversationKey: agent.conversationKey, boundSessionId: agent.boundSessionId ?? "" });
+    json(res, 200, { agentId: agent.agentId, bindingProtocolVersion: BINDING_PROTOCOL_VERSION });
     return true;
   }
 
@@ -705,7 +747,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, pa
       return true;
     }
     await touchAgentHeartbeat(agent);
-    json(res, 200, { ok: true, boundSessionId: agent.boundSessionId ?? "", conversationKey: agent.conversationKey });
+    json(res, 200, { ok: true, bindingProtocolVersion: BINDING_PROTOCOL_VERSION });
     return true;
   }
 
@@ -718,7 +760,8 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, pa
       return true;
     }
     const result = await callTool(agent, await readBody(req));
-    if (agent.boundSessionId) await broadcastPagesUpdate(agent.boundSessionId);
+    const echo = result.bindingEcho as { sessionId?: string } | undefined;
+    if (echo?.sessionId) await broadcastPagesUpdate(echo.sessionId);
     json(res, 200, result);
     return true;
   }
@@ -794,7 +837,7 @@ export async function startHttpWsServer(): Promise<http.Server> {
       agents.delete(agent.agentId);
       void markBindingDisconnected(agent.agentId)
         .then(() => clearAgentConnection(agent.agentId))
-        .then(() => broadcastSessionsUpdate(agent.boundSessionId))
+        .then(() => broadcastSessionsUpdate())
         .catch((error) => console.error("[moereview] stale agent cleanup failed:", error));
     }
   }, 10_000).unref();

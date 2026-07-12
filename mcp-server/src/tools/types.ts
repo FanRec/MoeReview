@@ -1,6 +1,6 @@
 /** Shared types for tool registration. */
 
-import type { z } from "zod";
+import { z, type ZodRawShape } from "zod";
 
 /**
  * A tool handler receives validated args and returns a JSON-serialisable result object.
@@ -16,4 +16,16 @@ export type ToolHandler = (args: any) => Promise<Record<string, unknown>>;
 export interface ToolDefinition {
   schema: z.ZodTypeAny;
   handler: ToolHandler;
+}
+
+export const conversationContextShape = {
+  conversationKey: z.string().min(1).describe("MoeReview Agent conversation key returned by start_conversation or claim_session."),
+  expectedSessionId: z.string().min(1).optional().describe("Optional guard. If provided, Hub rejects the call when the key is bound to another session."),
+};
+
+export function withConversationContext<T extends ZodRawShape>(shape: T): z.ZodObject<T & typeof conversationContextShape> {
+  return z.object({
+    ...conversationContextShape,
+    ...shape,
+  }) as z.ZodObject<T & typeof conversationContextShape>;
 }
