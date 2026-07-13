@@ -584,6 +584,74 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.study-timer-stat-picker {
+  position: relative;
+}
+
+.study-timer-stat-picker > button {
+  width: 100%;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px;
+  color: var(--mr-color-text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--mr-radius-control);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.study-timer-stat-picker > button:hover {
+  background: var(--mr-color-accent-softer);
+}
+
+.study-timer-stat-picker strong,
+.study-timer-stat-popover strong {
+  color: var(--mr-color-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.study-timer-stat-popover {
+  position: absolute;
+  inset: calc(100% + 4px) 0 auto 0;
+  z-index: 560;
+  display: grid;
+  gap: 3px;
+  padding: 5px;
+  background: color-mix(in srgb, var(--mr-color-surface) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mr-color-border) 78%, transparent);
+  border-radius: 12px;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+.study-timer-stat-popover button {
+  min-height: 31px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 8px;
+  color: var(--mr-color-text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.study-timer-stat-popover button:hover,
+.study-timer-stat-popover button.active {
+  color: var(--mr-color-text);
+  background: var(--mr-color-accent-softer);
+}
+
 .study-timer-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;

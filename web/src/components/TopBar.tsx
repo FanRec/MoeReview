@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Focus, Home, Maximize2, Moon, Settings, Sun } from "lucide-react";
+import { ChevronDown, Home, Maximize2, Minimize2, Moon, Settings, Sun } from "lucide-react";
+import { toggleFocusModeFullscreen } from "../hooks/useFocusModeFullscreen";
 import { useTheme } from "../hooks/useTheme";
 import { useExamForgeStore } from "../store";
 import type { ClientEvent } from "../types";
-import { useWorkspaceStore } from "../workspaceStore";
 import { PomodoroTimer } from "./PomodoroTimer";
 
 interface StatusMeta {
@@ -26,9 +26,7 @@ export function TopBar({ sendEvent, onOpenThemeSettings }: TopBarProps) {
     s.sessions.find((session) => session.id === s.currentSessionId),
   );
   const focusMode = useExamForgeStore((s) => s.focusMode);
-  const toggleFocusMode = useExamForgeStore((s) => s.toggleFocusMode);
   const returnToWelcome = useExamForgeStore((s) => s.returnToWelcome);
-  const closeQa = useWorkspaceStore((s) => s.closeQa);
   const { resolvedTheme, toggleTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const switcherRef = useRef<HTMLDivElement>(null);
@@ -151,15 +149,12 @@ export function TopBar({ sendEvent, onOpenThemeSettings }: TopBarProps) {
         <button
           type="button"
           className={`topbar-icon-btn${focusMode ? " active" : ""}`}
-          onClick={() => {
-            if (!focusMode) closeQa();
-            toggleFocusMode();
-          }}
+          onClick={() => void toggleFocusModeFullscreen()}
           title={focusMode ? "退出专注模式 (F)" : "进入专注模式 (F)"}
-          aria-label="切换专注模式"
+          aria-label={focusMode ? "退出专注模式" : "进入专注模式"}
           aria-pressed={focusMode}
         >
-          {focusMode ? <Focus size={18} /> : <Maximize2 size={18} />}
+          {focusMode ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
         </button>
         <button
           type="button"

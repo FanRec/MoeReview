@@ -20,7 +20,7 @@ interface HotkeyItem {
 }
 
 const globalHotkeys: HotkeyItem[] = [
-  { keys: "F", desc: "切换专注模式(隐藏/显示侧边栏)" },
+  { keys: "F", desc: "进入/退出全屏专注模式" },
   { keys: "D", desc: "切换深色/浅色主题" },
   { keys: "?", desc: "打开快捷键帮助" },
   { keys: "Esc", desc: "关闭弹层 / 模态框" },

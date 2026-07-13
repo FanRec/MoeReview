@@ -249,6 +249,8 @@ interface ExamForgeState {
   setAgentPending: (sessionId: string, pending: boolean) => void;
   /** 切换专注模式 */
   toggleFocusMode: () => void;
+  /** 显式同步专注模式（例如浏览器退出全屏） */
+  setFocusMode: (enabled: boolean) => void;
   /** 下一题(sequential) */
   nextQuestion: () => void;
   /** 上一题(sequential) */
@@ -630,4 +632,5 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
     });
   },
   toggleFocusMode: () => set((s) => ({ focusMode: !s.focusMode })),
+  setFocusMode: (focusMode) => set({ focusMode }),
 }));

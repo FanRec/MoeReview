@@ -10,12 +10,10 @@
  * 返回 { showHelp, setShowHelp },由 App 用来渲染 HotkeysHelp 组件。
  */
 import { useCallback, useEffect, useState } from "react";
-import { useExamForgeStore } from "../store";
 import { useTheme } from "./useTheme";
-import { useWorkspaceStore } from "../workspaceStore";
+import { toggleFocusModeFullscreen } from "./useFocusModeFullscreen";
 
 export function useGlobalHotkeys() {
-  const toggleFocusMode = useExamForgeStore((s) => s.toggleFocusMode);
   const { toggleTheme } = useTheme();
   const [showHelp, setShowHelp] = useState(false);
 
@@ -48,8 +46,7 @@ export function useGlobalHotkeys() {
 
       if (e.key === "f" || e.key === "F") {
         e.preventDefault();
-        if (!useExamForgeStore.getState().focusMode) useWorkspaceStore.getState().closeQa();
-        toggleFocusMode();
+        void toggleFocusModeFullscreen();
       } else if (e.key === "d" || e.key === "D") {
         e.preventDefault();
         toggleTheme();
@@ -60,7 +57,7 @@ export function useGlobalHotkeys() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [showHelp, closeHelp, toggleFocusMode, toggleTheme]);
+  }, [showHelp, closeHelp, toggleTheme]);
 
   return { showHelp, setShowHelp };
 }

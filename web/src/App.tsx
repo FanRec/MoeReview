@@ -15,17 +15,20 @@ import { TopBar } from "./components/TopBar";
 import { ThemeSettingsDrawer } from "./components/theme/ThemeSettingsDrawer";
 import { useExamForge } from "./hooks/useExamForge";
 import { useGlobalHotkeys } from "./hooks/useGlobalHotkeys";
+import { useFocusModeFullscreen } from "./hooks/useFocusModeFullscreen";
 import { useTheme } from "./hooks/useTheme";
 import { useExamForgeStore } from "./store";
 import { useWorkspaceStore } from "./workspaceStore";
 import type { CSSProperties } from "react";
 import { useState } from "react";
+import { Toaster } from "sonner";
 
 function App() {
   // 建立并维护 WebSocket 连接,取出发送方法
   const { sendEvent } = useExamForge();
   // 初始化主题(浅色/深色/跟随系统)
   useTheme();
+  useFocusModeFullscreen();
   // 注册全局快捷键,并取回帮助面板可见性
   const { showHelp, setShowHelp } = useGlobalHotkeys();
   const focusMode = useExamForgeStore((s) => s.focusMode);
@@ -35,6 +38,7 @@ function App() {
 
   return <>
     <div
+      id="moereview-app"
       className={`app${focusMode ? " focus-mode" : ""}${qaOpen ? " qa-open" : ""}`}
       data-theme-region="app"
       data-custom-theme-root="active"
@@ -49,6 +53,7 @@ function App() {
       </div>
       <ChoiceModal sendEvent={sendEvent} />
       <HotkeysHelp open={showHelp} onClose={() => setShowHelp(false)} />
+      <Toaster position="top-center" richColors />
     </div>
     <ThemeSettingsDrawer open={themeSettingsOpen} onClose={() => setThemeSettingsOpen(false)} />
   </>;

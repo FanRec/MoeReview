@@ -993,8 +993,11 @@ body,
 .rail-library-toggle { display: grid; }
 .app.focus-mode .workspace-nav { opacity: 0; visibility: hidden; pointer-events: none; }
 .app.focus-mode .app-main { grid-column: 1; }
-.app.focus-mode .view-stage { width: min(100%, 1480px); padding-inline: 120px; }
+.app.focus-mode .view-stage { width: min(100%, 1180px); padding-inline: 120px; }
 .app.focus-mode .document-body { --mr-size-prose-max-width: 940px; }
+.app.focus-mode .learning-margin {
+  left: max(12px, calc(50% - 552px));
+}
 .app.focus-mode .topbar-title-group .status,
 .app.focus-mode .study-timer-reset { display: none; }
 .app.focus-mode .topbar { background: color-mix(in srgb, var(--mr-color-page) 94%, transparent); }
@@ -1171,6 +1174,8 @@ body,
 .margin-track { width: 1px; min-height: 52px; background: var(--mr-color-border); position: relative; }
 .margin-track span { width: 2px; display: block; background: var(--mr-color-accent); position: absolute; top: 0; left: -0.5px; }
 .margin-nodes { display: grid; gap: 5px; align-content: center; }
+.margin-nodes { min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.margin-nodes::-webkit-scrollbar { display: none; }
 .margin-node { width: 30px; height: 30px; }
 .margin-node > span { width: 18px; height: 18px; display: grid; place-items: center; color: var(--mr-color-text-tertiary); background: var(--mr-color-page-secondary); border: 1px solid var(--mr-color-border-strong); border-radius: 50%; font: 600 9px/1 ui-monospace, monospace; }
 .margin-node-quiz > span { border-radius: 4px; }

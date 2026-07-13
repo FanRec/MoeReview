@@ -25,6 +25,7 @@ import { toast } from "sonner";
 
 type TimerMode = "stopwatch" | "pomodoro";
 type PomodoroPhase = "focus" | "shortBreak" | "longBreak";
+type PomodoroStatView = "sessionCount" | "todayCount" | "totalCount" | "sessionFocus" | "todayFocus" | "totalFocus";
 type AmbientPlayMode = "manual" | "timerRunning" | "pomodoroFocus";
 type AudioPlaybackMode = "sequential" | "singleLoop" | "shuffle" | "listLoop" | "listSingleLoop" | "listShuffle";
 type SystemSoundId = "pink" | "white" | "brown" | "wind";
@@ -58,7 +59,15 @@ interface TimerState {
   pomodoroDeadlineAt: number | null;
   pomodoroRemainingSeconds: number;
   completedFocusCount: number;
+  completedFocusCountToday: number;
+  completedFocusCountTotal: number;
+  completedFocusDate: string;
+  cycleFocusCount: number;
+  sessionFocusCount: number;
+  sessionFocusSeconds: number;
+  focusSecondsToday: number;
   totalFocusSeconds: number;
+  statsResetVersion: number;
   settings: TimerSettings;
   showCompletionOverlay: boolean;
   lastCompletedPhase: PomodoroPhase | null;
@@ -166,6 +175,7 @@ type SettingKey = keyof Pick<
 
 const TIMER_STORAGE_KEY = "moereview-study-timer-v2";
 const LEGACY_TIMER_STORAGE_KEY = "examforge-study-timer";
+const TIMER_STATS_RESET_VERSION = 1;
 const AMBIENT_STORAGE_KEY = "moereview-ambient-audio-v1";
 const AUDIO_DB_NAME = "moereview-audio-library";
 const AUDIO_DB_VERSION = 3;
@@ -200,7 +210,15 @@ const DEFAULT_STATE: TimerState = {
   pomodoroDeadlineAt: null,
   pomodoroRemainingSeconds: DEFAULT_SETTINGS.focusMinutes * 60,
   completedFocusCount: 0,
+  completedFocusCountToday: 0,
+  completedFocusCountTotal: 0,
+  completedFocusDate: todayKey(),
+  cycleFocusCount: 0,
+  sessionFocusCount: 0,
+  sessionFocusSeconds: 0,
+  focusSecondsToday: 0,
   totalFocusSeconds: 0,
+  statsResetVersion: TIMER_STATS_RESET_VERSION,
   settings: DEFAULT_SETTINGS,
   showCompletionOverlay: false,
   lastCompletedPhase: null,
@@ -268,6 +286,13 @@ function formatClock(seconds: number): string {
     return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
   }
   return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
+}
+
+function todayKey(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function uid(prefix: string): string {
@@ -346,6 +371,13 @@ function loadTimerState(): TimerState {
       const parsed = JSON.parse(raw) as Partial<TimerState>;
       const settings = sanitizeSettings(parsed.settings);
       const phase = parsed.phase === "shortBreak" || parsed.phase === "longBreak" ? parsed.phase : "focus";
+      const currentDate = todayKey();
+      const savedDate = typeof parsed.completedFocusDate === "string" ? parsed.completedFocusDate : currentDate;
+      const sameDay = savedDate === currentDate;
+      const legacyCompletedCount = Math.max(0, Number(parsed.completedFocusCount) || 0);
+      const shouldResetStats = Math.max(0, Number(parsed.statsResetVersion) || 0) < TIMER_STATS_RESET_VERSION;
+      const completedFocusCountTotal = shouldResetStats ? 0 : Math.max(0, Number(parsed.completedFocusCountTotal) || legacyCompletedCount);
+      const totalFocusSeconds = shouldResetStats ? 0 : Math.max(0, Number(parsed.totalFocusSeconds) || 0);
       return {
         ...DEFAULT_STATE,
         ...parsed,
@@ -360,8 +392,16 @@ function loadTimerState(): TimerState {
           0,
           Number(parsed.pomodoroRemainingSeconds) || phaseDurationSeconds(phase, settings),
         ),
-        completedFocusCount: Math.max(0, Number(parsed.completedFocusCount) || 0),
-        totalFocusSeconds: Math.max(0, Number(parsed.totalFocusSeconds) || 0),
+        completedFocusCount: shouldResetStats || !sameDay ? 0 : Math.max(0, Number(parsed.completedFocusCountToday) || legacyCompletedCount),
+        completedFocusCountToday: shouldResetStats || !sameDay ? 0 : Math.max(0, Number(parsed.completedFocusCountToday) || legacyCompletedCount),
+        completedFocusCountTotal,
+        completedFocusDate: currentDate,
+        cycleFocusCount: shouldResetStats ? 0 : Math.max(0, Number(parsed.cycleFocusCount) || 0),
+        sessionFocusCount: shouldResetStats ? 0 : Math.max(0, Number(parsed.sessionFocusCount) || 0),
+        sessionFocusSeconds: shouldResetStats ? 0 : Math.max(0, Number(parsed.sessionFocusSeconds) || 0),
+        focusSecondsToday: shouldResetStats || !sameDay ? 0 : Math.max(0, Number(parsed.focusSecondsToday) || 0),
+        totalFocusSeconds,
+        statsResetVersion: TIMER_STATS_RESET_VERSION,
         settings,
         showCompletionOverlay: false,
         lastCompletedPhase: null,
@@ -445,6 +485,26 @@ function remainingPomodoroSeconds(state: TimerState, now = Date.now()): number {
   return Math.max(0, Math.ceil((state.pomodoroDeadlineAt - now) / 1000));
 }
 
+function runningFocusElapsedSeconds(state: TimerState, now = Date.now()): number {
+  if (state.mode !== "pomodoro" || !state.running || state.phase !== "focus" || state.pomodoroStartedAt === null) return 0;
+  const endAt = state.pomodoroDeadlineAt === null ? now : Math.min(now, state.pomodoroDeadlineAt);
+  return Math.max(0, (endAt - state.pomodoroStartedAt) / 1000);
+}
+
+function settleRunningFocusTime(state: TimerState, now = Date.now()): TimerState {
+  const elapsedSeconds = runningFocusElapsedSeconds(state, now);
+  if (elapsedSeconds <= 0) return state;
+  const currentDate = todayKey(new Date(now));
+  const sameDay = state.completedFocusDate === currentDate;
+  return {
+    ...state,
+    completedFocusDate: currentDate,
+    sessionFocusSeconds: state.sessionFocusSeconds + elapsedSeconds,
+    focusSecondsToday: (sameDay ? state.focusSecondsToday : 0) + elapsedSeconds,
+    totalFocusSeconds: state.totalFocusSeconds + elapsedSeconds,
+  };
+}
+
 function stopwatchSeconds(state: TimerState, now = Date.now()): number {
   if (state.mode !== "stopwatch" || !state.running || state.stopwatchStartedAt === null) return state.stopwatchAccumulated;
   return state.stopwatchAccumulated + (now - state.stopwatchStartedAt) / 1000;
@@ -452,7 +512,7 @@ function stopwatchSeconds(state: TimerState, now = Date.now()): number {
 
 function nextPhaseAfter(state: TimerState): PomodoroPhase {
   if (state.phase !== "focus") return "focus";
-  const completed = state.completedFocusCount + 1;
+  const completed = state.cycleFocusCount + 1;
   return completed % state.settings.longBreakEvery === 0 ? "longBreak" : "shortBreak";
 }
 
@@ -695,6 +755,8 @@ export function PomodoroTimer() {
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [playbackProgress, setPlaybackProgress] = useState({ current: 0, duration: 0 });
   const [playModeMenuOpen, setPlayModeMenuOpen] = useState(false);
+  const [pomodoroStatView, setPomodoroStatView] = useState<PomodoroStatView>("sessionCount");
+  const [pomodoroStatMenuOpen, setPomodoroStatMenuOpen] = useState(false);
   const [, setTick] = useState(0);
   const rootRef = useRef<HTMLSpanElement>(null);
   const sourceSectionRef = useRef<HTMLDivElement>(null);
@@ -717,6 +779,11 @@ export function PomodoroTimer() {
 
   const now = Date.now();
   const displaySeconds = state.mode === "pomodoro" ? remainingPomodoroSeconds(state, now) : stopwatchSeconds(state, now);
+  const liveFocusSeconds = runningFocusElapsedSeconds(state, now);
+  const displayedFocusDate = todayKey(new Date(now));
+  const displayedSessionFocusSeconds = state.sessionFocusSeconds + liveFocusSeconds;
+  const displayedTodayFocusSeconds = (state.completedFocusDate === displayedFocusDate ? state.focusSecondsToday : 0) + liveFocusSeconds;
+  const displayedTotalFocusSeconds = state.totalFocusSeconds + liveFocusSeconds;
   const phaseLabel = PHASE_LABELS[state.phase];
   const modeLabel = state.mode === "pomodoro" ? phaseLabel : "秒表";
   const timerRunning = state.running;
@@ -725,7 +792,7 @@ export function PomodoroTimer() {
     return allSources.find((source) => source.id === ambient.selectedSourceId) ?? SYSTEM_SOURCES[0];
   }, [ambient.customSources, ambient.selectedSourceId]);
   const title = state.mode === "pomodoro"
-    ? `${phaseLabel}${state.running ? "中" : "已暂停"} · 已完成 ${state.completedFocusCount} 个番茄`
+    ? `${phaseLabel}${state.running ? "中" : "已暂停"} · 本次完成 ${state.sessionFocusCount} 个番茄`
     : `学习时长 · ${state.running ? "计时中" : "已暂停"}`;
 
   useEffect(() => {
@@ -742,12 +809,41 @@ export function PomodoroTimer() {
   }, [state.running]);
 
   useEffect(() => {
+    if (state.statsResetVersion >= TIMER_STATS_RESET_VERSION) return;
+    setState((current) => ({
+      ...current,
+      completedFocusCount: 0,
+      completedFocusCountToday: 0,
+      completedFocusCountTotal: 0,
+      completedFocusDate: todayKey(),
+      cycleFocusCount: 0,
+      sessionFocusCount: 0,
+      sessionFocusSeconds: 0,
+      focusSecondsToday: 0,
+      totalFocusSeconds: 0,
+      statsResetVersion: TIMER_STATS_RESET_VERSION,
+    }));
+  }, [state.statsResetVersion]);
+
+  useEffect(() => {
     try {
       window.localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(state));
     } catch (error) {
       console.warn("Failed to persist study timer state", error);
     }
   }, [state]);
+
+  useEffect(() => {
+    const currentDate = todayKey();
+    if (state.completedFocusDate === currentDate) return;
+    setState((current) => ({
+      ...current,
+        completedFocusDate: currentDate,
+        completedFocusCount: 0,
+        completedFocusCountToday: 0,
+        focusSecondsToday: 0,
+    }));
+  }, [state.completedFocusDate]);
 
   useEffect(() => {
     ambientRef.current = ambient;
@@ -775,6 +871,7 @@ export function PomodoroTimer() {
         setMenuOpen(false);
         setAddMenuOpen(false);
         setPlayModeMenuOpen(false);
+        setPomodoroStatMenuOpen(false);
         setState((current) => ({ ...current, showCompletionOverlay: false }));
       }
     }
@@ -812,15 +909,28 @@ export function PomodoroTimer() {
       const nextDuration = phaseDurationSeconds(nextPhase, current.settings);
       const shouldRun = current.settings.autoStartNext;
       const currentTime = Date.now();
+      const settled = settleRunningFocusTime(current, currentTime);
+      const completedFocus = completedPhase === "focus";
+      const currentDate = todayKey();
+      const sameDay = settled.completedFocusDate === currentDate;
+      const completedFocusCountToday = completedFocus
+        ? (sameDay ? settled.completedFocusCountToday : 0) + 1
+        : sameDay ? settled.completedFocusCountToday : 0;
       return {
-        ...current,
+        ...settled,
         running: shouldRun,
         phase: nextPhase,
         pomodoroStartedAt: shouldRun ? currentTime : null,
         pomodoroDeadlineAt: shouldRun ? currentTime + nextDuration * 1000 : null,
         pomodoroRemainingSeconds: nextDuration,
-        completedFocusCount: completedPhase === "focus" ? current.completedFocusCount + 1 : current.completedFocusCount,
-        totalFocusSeconds: completedPhase === "focus" ? current.totalFocusSeconds + current.settings.focusMinutes * 60 : current.totalFocusSeconds,
+        completedFocusCount: completedFocusCountToday,
+        completedFocusCountToday,
+        completedFocusCountTotal: completedFocus ? settled.completedFocusCountTotal + 1 : settled.completedFocusCountTotal,
+        cycleFocusCount: completedFocus ? settled.cycleFocusCount + 1 : settled.cycleFocusCount,
+        sessionFocusCount: completedFocus ? settled.sessionFocusCount + 1 : settled.sessionFocusCount,
+        completedFocusDate: currentDate,
+        focusSecondsToday: sameDay ? settled.focusSecondsToday : 0,
+        totalFocusSeconds: settled.totalFocusSeconds,
         showCompletionOverlay: current.settings.fullscreenEffect,
         lastCompletedPhase: completedPhase,
       };
@@ -1156,11 +1266,26 @@ export function PomodoroTimer() {
     });
   }
 
+  function pomodoroStatOptions(): Array<{ id: PomodoroStatView; label: string; value: string }> {
+    return [
+      { id: "sessionCount", label: "本次完成", value: `${state.sessionFocusCount} 个番茄` },
+      { id: "todayCount", label: "今日完成", value: `${state.completedFocusCountToday} 个番茄` },
+      { id: "totalCount", label: "累计完成", value: `${state.completedFocusCountTotal} 个番茄` },
+      { id: "sessionFocus", label: "本次专注", value: formatClock(displayedSessionFocusSeconds) },
+      { id: "todayFocus", label: "今日专注", value: formatClock(displayedTodayFocusSeconds) },
+      { id: "totalFocus", label: "累计专注", value: formatClock(displayedTotalFocusSeconds) },
+    ];
+  }
+
+  function selectedPomodoroStat() {
+    return pomodoroStatOptions().find((option) => option.id === pomodoroStatView) ?? pomodoroStatOptions()[0];
+  }
+
   const menuSummary = useMemo(() => (
     state.mode === "pomodoro"
-      ? `${phaseLabel} ${formatClock(displaySeconds)} · ${state.completedFocusCount} 个`
+      ? `${phaseLabel} ${formatClock(displaySeconds)} · 本次 ${state.sessionFocusCount} 个`
       : `本次 ${formatClock(displaySeconds)}`
-  ), [displaySeconds, phaseLabel, state.completedFocusCount, state.mode]);
+  ), [displaySeconds, phaseLabel, state.mode, state.sessionFocusCount]);
 
   function toggle(): void {
     setState((current) => {
@@ -1169,8 +1294,9 @@ export function PomodoroTimer() {
         if (current.mode === "stopwatch") {
           return { ...current, running: false, stopwatchAccumulated: stopwatchSeconds(current, currentTime), stopwatchStartedAt: null };
         }
+        const settled = settleRunningFocusTime(current, currentTime);
         return {
-          ...current,
+          ...settled,
           running: false,
           pomodoroRemainingSeconds: remainingPomodoroSeconds(current, currentTime),
           pomodoroStartedAt: null,
@@ -1193,16 +1319,22 @@ export function PomodoroTimer() {
   function reset(): void {
     setState((current) => current.mode === "stopwatch"
       ? { ...current, running: false, stopwatchAccumulated: 0, stopwatchStartedAt: null }
-      : {
-        ...current,
-        running: false,
-        phase: "focus",
-        pomodoroStartedAt: null,
-        pomodoroDeadlineAt: null,
-        pomodoroRemainingSeconds: current.settings.focusMinutes * 60,
-        showCompletionOverlay: false,
-        lastCompletedPhase: null,
-      });
+      : (() => {
+        const settled = settleRunningFocusTime(current);
+        return {
+          ...settled,
+          running: false,
+          phase: "focus",
+          pomodoroStartedAt: null,
+          pomodoroDeadlineAt: null,
+          pomodoroRemainingSeconds: current.settings.focusMinutes * 60,
+          cycleFocusCount: 0,
+          sessionFocusCount: 0,
+          sessionFocusSeconds: 0,
+          showCompletionOverlay: false,
+          lastCompletedPhase: null,
+        };
+      })());
   }
 
   function switchMode(mode: TimerMode): void {
@@ -1211,7 +1343,7 @@ export function PomodoroTimer() {
       const paused = current.running && current.mode === "stopwatch"
         ? { ...current, stopwatchAccumulated: stopwatchSeconds(current, currentTime), stopwatchStartedAt: null }
         : current.running && current.mode === "pomodoro"
-          ? { ...current, pomodoroRemainingSeconds: remainingPomodoroSeconds(current, currentTime), pomodoroStartedAt: null, pomodoroDeadlineAt: null }
+          ? { ...settleRunningFocusTime(current, currentTime), pomodoroRemainingSeconds: remainingPomodoroSeconds(current, currentTime), pomodoroStartedAt: null, pomodoroDeadlineAt: null }
           : current;
       return { ...paused, mode, running: false };
     });
@@ -1240,8 +1372,9 @@ export function PomodoroTimer() {
     setState((current) => {
       if (current.mode !== "pomodoro") return current;
       const nextPhase = nextPhaseAfter(current);
+      const settled = settleRunningFocusTime(current);
       return {
-        ...current,
+        ...settled,
         running: false,
         phase: nextPhase,
         pomodoroStartedAt: null,
@@ -1269,8 +1402,9 @@ export function PomodoroTimer() {
     setState((current) => {
       const currentTime = Date.now();
       const duration = 5 * 60;
+      const settled = settleRunningFocusTime(current, currentTime);
       return {
-        ...current,
+        ...settled,
         mode: "pomodoro",
         running: true,
         phase: "focus",
@@ -1807,7 +1941,7 @@ export function PomodoroTimer() {
 
       {state.showCompletionOverlay && createPortal(
         <PomodoroCompletionOverlay completedPhase={state.lastCompletedPhase} nextPhase={state.phase} autoStarted={state.running} onDismiss={dismissOverlay} onStart={startCurrentPhase} onExtendFocus={extendFocus} />,
-        document.body,
+        getOverlayPortalTarget(),
       )}
     </span>
   );
@@ -1821,7 +1955,25 @@ export function PomodoroTimer() {
         </div>
         {state.mode === "pomodoro" ? (
           <>
-            <div className="study-timer-stats"><span>已完成</span><strong>{state.completedFocusCount} 个番茄</strong></div>
+            <div className="study-timer-stat-picker">
+              <button type="button" onClick={() => setPomodoroStatMenuOpen((open) => !open)}>
+                <span>{selectedPomodoroStat().label}</span>
+                <strong>{selectedPomodoroStat().value}</strong>
+              </button>
+              {pomodoroStatMenuOpen && (
+                <div className="study-timer-stat-popover">
+                  {pomodoroStatOptions().map((option) => (
+                    <button key={option.id} type="button" className={pomodoroStatView === option.id ? "active" : ""} onClick={() => {
+                      setPomodoroStatView(option.id);
+                      setPomodoroStatMenuOpen(false);
+                    }}>
+                      <span>{option.label}</span>
+                      <strong>{option.value}</strong>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="study-timer-fields">
               <TimerNumberField label="专注" value={state.settings.focusMinutes} onChange={(value) => updateNumericSetting("focusMinutes", value)} />
               <TimerNumberField label="短休" value={state.settings.shortBreakMinutes} onChange={(value) => updateNumericSetting("shortBreakMinutes", value)} />
@@ -2293,4 +2445,8 @@ function PomodoroCompletionOverlay({
       </section>
     </div>
   );
+}
+
+function getOverlayPortalTarget(): Element {
+  return document.fullscreenElement ?? document.body;
 }
