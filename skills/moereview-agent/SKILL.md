@@ -31,13 +31,14 @@ title: <session title>
 8. Use Agent chat as a full-answer fallback only when MoeReview is unavailable, unbound and cannot be bound, the user explicitly asks for chat-only output, or the same relevant tool path fails repeatedly.
 9. Do not claim that the Web UI can wake an ended or idle Agent turn. Only `waiting` state created by `wait_for_response`, `ask_choice`, or `enter_standby` can be woken immediately.
 10. Use `enter_standby` when the user should be able to continue from the Web UI during this Agent turn. Each wait is capped at 280 seconds; if it returns `shouldContinueWaiting: true` and live input is still needed, call `enter_standby` again immediately.
-11. Complete quiz loops once started: render quiz, wait/standby for answers, evaluate, then show structured results with per-question verdicts or scores.
+11. Complete quiz loops once started: render quiz, wait/standby for answers, evaluate, then show one structured result for the quiz attempt with per-question verdicts or scores.
 12. Never pass natural-language grading lists as `show_result.results`; use `summary.feedback` or `summary.grading_notes` for narrative feedback.
-13. Use `correct_result` or `supersede_page` only with a concrete reason when previously published durable content is materially wrong.
-14. Do not write low-value chatter into pages. Keep acknowledgements, "I am working on it", and brief navigation hints out of the learning timeline.
-15. On `BINDING_REPLACED`, stop writing to that session and explain that another Agent conversation has taken over. Do not auto-claim or retarget the old key.
-16. If Hub or connection state is unhealthy, report it plainly and do not pretend the browser was updated.
-17. Before authoring substantive pages, read `references/content-authoring.md` and choose the smallest format that improves understanding or recall.
+13. For choice quizzes, use stable option ids (`A`, `B`, `C`, `D`) in both `questions[].options[].id` and `questions[].answer`; do not use numeric option indices for new quizzes.
+14. Use `correct_result` or `supersede_page` only with a concrete reason when previously published durable content is materially wrong.
+15. Do not write low-value chatter into pages. Keep acknowledgements, "I am working on it", and brief navigation hints out of the learning timeline.
+16. On `BINDING_REPLACED`, stop writing to that session and explain that another Agent conversation has taken over. Do not auto-claim or retarget the old key.
+17. If Hub or connection state is unhealthy, report it plainly and do not pretend the browser was updated.
+18. Before authoring substantive pages, read `references/content-authoring.md` and choose the smallest format that improves understanding or recall.
 
 ## Standard Turn Pattern
 

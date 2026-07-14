@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { toast } from "sonner";
 import { useExamForgeStore } from "../store";
 import type { ResultItem, ResultSummary } from "../types";
 import { formatAnswer } from "../utils/judge";
@@ -12,16 +13,28 @@ function formatTime(seconds: number): string {
 }
 
 function getResultMark(result: ResultItem): { className: string; text: string } {
-  if (result.verdict === "partial") return { className: "partial", text: "△ 部分正确" };
+  if (result.verdict === "partial") return { className: "partial", text: "部分正确" };
   if (result.verdict === "skipped") return { className: "fail", text: "跳过" };
-  if (result.correct === true) return { className: "ok", text: "✓ 正确" };
-  if (result.correct === false || result.verdict === "wrong") return { className: "fail", text: "✗ 错误" };
+  if (result.correct === true) return { className: "ok", text: "正确" };
+  if (result.correct === false || result.verdict === "wrong") return { className: "fail", text: "错误" };
   return { className: "unknown", text: "未判定" };
+}
+
+function stringifyAnswer(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value === "string") return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
 }
 
 export function ResultView() {
   const result = useExamForgeStore((s) => s.result);
   const quiz = useExamForgeStore((s) => s.quiz);
+  const retryQuiz = useExamForgeStore((s) => s.retryQuiz);
+  const retryWrongQuestions = useExamForgeStore((s) => s.retryWrongQuestions);
 
   if (!result) return null;
 
@@ -29,6 +42,19 @@ export function ResultView() {
   const results: ResultItem[] = result.results ?? [];
   const qMap = new Map((quiz?.questions ?? []).map((q) => [q.id, q]));
   const accuracyPct = Math.round((summary.accuracy ?? 0) * 100);
+  const wrongIds = results
+    .filter((item) => item.correct === false || item.verdict === "wrong" || item.verdict === "skipped")
+    .map((item) => item.id);
+
+  const retryWrong = () => {
+    const ok = retryWrongQuestions(wrongIds);
+    if (!ok) toast.info("当前报告里没有可重做的错题");
+  };
+
+  const retryAll = () => {
+    retryQuiz();
+    useExamForgeStore.setState({ currentView: "quiz" });
+  };
 
   return (
     <div className="result-view">
@@ -55,6 +81,16 @@ export function ResultView() {
             </div>
           )}
         </div>
+        {quiz && (
+          <div className="result-actions">
+            <button type="button" className="q-btn q-btn-primary" onClick={retryWrong} disabled={wrongIds.length === 0}>
+              重做错题
+            </button>
+            <button type="button" className="q-btn q-btn-ghost" onClick={retryAll}>
+              重做整组
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="result-list">
@@ -77,7 +113,7 @@ export function ResultView() {
               {r.user_answer !== undefined && r.user_answer !== "" && (
                 <div className="result-row">
                   <span className="result-row-label">你的答案</span>
-                  <code className="result-row-value">{String(r.user_answer)}</code>
+                  <code className="result-row-value">{stringifyAnswer(r.user_answer)}</code>
                 </div>
               )}
               {(r.correct_answer !== undefined || (q && q.answer !== undefined && q.answer !== null)) && (
@@ -85,7 +121,7 @@ export function ResultView() {
                   <span className="result-row-label">正确答案</span>
                   <code className="result-row-value">
                     {r.correct_answer !== undefined
-                      ? String(r.correct_answer)
+                      ? stringifyAnswer(r.correct_answer)
                       : q
                         ? formatAnswer(q.type, q.answer, q.options)
                         : ""}

@@ -18,25 +18,71 @@ export interface Card {
 /** 测验模式 */
 export type QuizMode = "sequential" | "batch";
 
+export interface ChoiceOption {
+  id?: string;
+  text: string;
+  explanation?: string;
+}
+
+export interface FillBlank {
+  id: string;
+  answer: string | string[];
+}
+
+export type FillPart = string | { blankId: string; placeholder?: string };
+
+export type QuestionVerdict = "correct" | "partial" | "wrong" | "skipped";
+
+export interface QuestionGrade {
+  questionId: string;
+  status: "unanswered" | "answered" | "graded" | "skipped" | "revealed";
+  correct?: boolean;
+  verdict?: QuestionVerdict;
+  score?: number;
+  maxScore?: number;
+  userAnswer?: unknown;
+  correctAnswer?: unknown;
+  explanation?: string;
+  gradedAt?: number;
+}
+
+export interface QuestionAttempt {
+  id: string;
+  questionId: string;
+  userAnswer?: unknown;
+  grade?: QuestionGrade;
+  createdAt: number;
+}
+
 /** 单道测验题目(对齐后端 show_quiz schema) */
 export interface QuizQuestion {
   id: string;
+  number?: number;
   type: "choice" | "fill" | "short_answer" | "code";
   question: string;
   answer?: unknown;
-  options?: unknown[];
+  options?: Array<ChoiceOption | string>;
+  explanation?: string;
+  blanks?: FillBlank[];
+  parts?: FillPart[];
   language?: string;
   test_cases?: unknown[];
 }
 
 /** 测验(show_quiz 的载荷) */
 export interface Quiz {
+  id?: string;
+  title?: string;
+  attemptId?: string;
   mode: QuizMode;
   questions: QuizQuestion[];
 }
 
 /** 内存错题本条目 */
 export interface WrongAnswer {
+  key?: string;
+  quizId?: string;
+  questionId?: string;
   /** 题干 */
   question: string;
   /** 用户答案 */
@@ -49,6 +95,9 @@ export interface WrongAnswer {
   chapter?: string;
   /** 时间戳 */
   timestamp: number;
+  lastWrongAt?: number;
+  resolvedAt?: number;
+  wrongCount?: number;
   /** 原因:做错 / 跳过 */
   reason: "wrong" | "skip";
 }
@@ -60,7 +109,8 @@ export interface ResultItem {
   verdict?: "correct" | "partial" | "wrong" | "skipped";
   score?: number;
   maxScore?: number;
-  user_answer?: string;
+  question?: string;
+  user_answer?: unknown;
   correct_answer?: unknown;
   explanation?: string;
   code_output?: string;

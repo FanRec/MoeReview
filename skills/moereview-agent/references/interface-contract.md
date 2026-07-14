@@ -149,6 +149,11 @@ Use semantic directives, KaTeX, Mermaid, or isolated HTML previews according to 
 
 Append an interactive quiz page.
 
+Mode semantics:
+
+- `sequential`: per-question practice. The frontend may locally grade objective questions and only sends the full answer map when the learner finishes or submits the set.
+- `batch`: full-set practice. The learner answers all questions on one page and submits once.
+
 Supported question types:
 
 - `choice`
@@ -156,17 +161,106 @@ Supported question types:
 - `short_answer`
 - `code`
 
+Correct shape:
+
+```json
+{
+  "conversationKey": "mrconv_xxx",
+  "expectedSessionId": "session_xxx",
+  "mode": "sequential",
+  "questions": [
+    {
+      "id": "q1",
+      "number": 1,
+      "type": "choice",
+      "question": "Which field identifies whether an IPv4 fragment is followed by more fragments?",
+      "options": [
+        { "id": "A", "text": "DF", "explanation": "DF controls whether fragmentation is allowed." },
+        { "id": "B", "text": "MF", "explanation": "MF is set on all fragments except the last one." },
+        { "id": "C", "text": "TTL" },
+        { "id": "D", "text": "Protocol" }
+      ],
+      "answer": "B",
+      "explanation": "MF means More Fragments."
+    }
+  ]
+}
+```
+
+Multi-blank fill questions may embed blanks inside the stem:
+
+```json
+{
+  "id": "q2",
+  "number": 2,
+  "type": "fill",
+  "question": "TCP uses a three-way handshake: SYN, SYN-ACK, ACK.",
+  "parts": [
+    "TCP uses a ",
+    { "blankId": "b1", "placeholder": "number" },
+    "-way handshake: SYN, ",
+    { "blankId": "b2", "placeholder": "message" },
+    ", ACK."
+  ],
+  "blanks": [
+    { "id": "b1", "answer": ["three", "3"] },
+    { "id": "b2", "answer": "SYN-ACK" }
+  ],
+  "answer": { "b1": "three", "b2": "SYN-ACK" },
+  "explanation": "The handshake is SYN, SYN-ACK, then ACK."
+}
+```
+
+Hard rules:
+
+- For new choice questions, use stable option ids (`A`, `B`, `C`, `D`) as the answer. Do not use numeric indices such as `0` or `1`.
+- `options` may be strings for compatibility, but objects with `id`, `text`, and optional `explanation` are preferred.
+- For multi-blank fill questions, use stable `blanks[].id` values and optional `parts` to render blanks inline.
+- Keep `questions[].id` stable and reuse it in `show_result.results[].id`.
+- Do not generate a separate result report for every sequential question. Wait for the quiz answer event and publish one result for the attempt.
+
 After showing a quiz, wait for answers with `wait_for_response` or `enter_standby`, then grade with `show_result`.
 
 ### `show_result`
 
-Append a structured grading result page.
+Append one structured grading result page for one quiz attempt.
 
 Every result item must include at least one of:
 
 - `correct`;
 - `verdict`;
 - `score` and `maxScore`.
+
+Recommended shape:
+
+```json
+{
+  "conversationKey": "mrconv_xxx",
+  "expectedSessionId": "session_xxx",
+  "results": [
+    {
+      "id": "q1",
+      "correct": true,
+      "verdict": "correct",
+      "question": "Which field identifies whether an IPv4 fragment is followed by more fragments?",
+      "user_answer": "B",
+      "correct_answer": "B",
+      "explanation": "MF is set on all fragments except the last fragment."
+    }
+  ],
+  "summary": {
+    "feedback": "Good grasp of IPv4 fragmentation flags.",
+    "time_spent": 120
+  }
+}
+```
+
+Hard rules:
+
+- `results[].id` must match the original quiz question id.
+- Use the same answer representation as the quiz. For choice questions, use option ids such as `A/B/C/D`.
+- Return one result for the whole quiz attempt. Do not call `show_result` after every sequential question unless the quiz truly contains only one question.
+- Include `question`, `user_answer`, `correct_answer`, and `explanation` whenever possible so the frontend can update wrong answers and review surfaces.
 
 Do not write grading as free-form Markdown when the UI needs automatic statistics.
 

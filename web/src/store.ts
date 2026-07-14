@@ -15,6 +15,9 @@ import type {
   LearningPage,
   Progress,
   Quiz,
+  QuizMode,
+  QuestionAttempt,
+  QuestionGrade,
   Result,
   ResultItem,
   ResultSummary,
@@ -27,6 +30,8 @@ import type {
 interface QuizDraft {
   currentQuestionIndex: number;
   userAnswers: Record<string, unknown>;
+  questionGrades?: Record<string, QuestionGrade>;
+  questionAttempts?: Record<string, QuestionAttempt[]>;
 }
 
 interface ReadingLocation {
@@ -62,6 +67,32 @@ function saveQuizDraft(sessionId: string, pageId: string, draft: QuizDraft): voi
 
 function getQuizDraft(sessionId: string, pageId: string): QuizDraft | undefined {
   return loadQuizDrafts()[quizDraftKey(sessionId, pageId)];
+}
+
+function draftFromState(state: Pick<ExamForgeState, "currentQuestionIndex" | "userAnswers" | "questionGrades" | "questionAttempts">): QuizDraft {
+  return {
+    currentQuestionIndex: state.currentQuestionIndex,
+    userAnswers: state.userAnswers,
+    questionGrades: state.questionGrades,
+    questionAttempts: state.questionAttempts,
+  };
+}
+
+function wrongAnswerKey(quizId: string | undefined, questionId: string | undefined, fallback: string): string {
+  return questionId ? `${quizId ?? "quiz"}:${questionId}` : fallback;
+}
+
+function markResolvedWrongAnswers(
+  wrongAnswers: WrongAnswer[],
+  quizId: string | undefined,
+  questionId: string,
+  resolvedAt: number,
+): WrongAnswer[] {
+  const key = wrongAnswerKey(quizId, questionId, questionId);
+  return wrongAnswers.map((wrongAnswer) => {
+    const wrongKey = wrongAnswerKey(wrongAnswer.quizId, wrongAnswer.questionId, wrongAnswer.key ?? wrongAnswer.question);
+    return wrongKey === key ? { ...wrongAnswer, resolvedAt } : wrongAnswer;
+  });
 }
 
 function loadReadingLocations(): Record<string, ReadingLocation> {
@@ -158,12 +189,16 @@ function pageToState(page: LearningPage | null, draft?: QuizDraft): Partial<Exam
       currentView: "quiz",
       card: null,
       quiz: {
+        id: content.id ?? page.id,
+        title: content.title ?? page.title,
         mode: content.mode ?? "sequential",
         questions: content.questions ?? [],
       },
       result: null,
       currentQuestionIndex: draft?.currentQuestionIndex ?? 0,
       userAnswers: draft?.userAnswers ?? {},
+      questionGrades: draft?.questionGrades ?? {},
+      questionAttempts: draft?.questionAttempts ?? {},
     };
   }
 
@@ -217,6 +252,10 @@ interface ExamForgeState {
   currentQuestionIndex: number;
   /** 用户各题答案 { q1: 1, q2: "wait()" } */
   userAnswers: Record<string, unknown>;
+  /** 每道题的最新判题状态 */
+  questionGrades: Record<string, QuestionGrade>;
+  /** 每道题的提交/判题历史 */
+  questionAttempts: Record<string, QuestionAttempt[]>;
   /** 内存错题本(做错/跳过的题) */
   wrongAnswers: WrongAnswer[];
 
@@ -257,6 +296,13 @@ interface ExamForgeState {
   prevQuestion: () => void;
   /** 设置某题答案 */
   setUserAnswer: (id: string, value: unknown) => void;
+  clearUserAnswer: (id: string) => void;
+  setQuizMode: (mode: QuizMode) => void;
+  setQuestionGrade: (grade: QuestionGrade) => void;
+  applyResultGrades: (results: ResultItem[]) => void;
+  retryQuestion: (id: string) => void;
+  retryQuiz: () => void;
+  retryWrongQuestions: (ids?: string[]) => boolean;
   goToQuestion: (index: number) => void;
   /** 加入错题本 */
   addWrongAnswer: (item: WrongAnswer) => void;
@@ -287,6 +333,8 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
 
   currentQuestionIndex: 0,
   userAnswers: {},
+  questionGrades: {},
+  questionAttempts: {},
   wrongAnswers: [],
 
   sessions: [],
@@ -302,6 +350,29 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
         if (msg.sessionId && msg.sessionId !== get().currentSessionId) break;
         if (msg.page.status === "superseded") break;
         get().setAgentPending(msg.sessionId ?? get().currentSessionId, false);
+        if (msg.page.kind === "result") {
+          const content = msg.page.content as Partial<Result>;
+          get().applyResultGrades((content.results ?? []) as ResultItem[]);
+          const state = get();
+          const quiz = state.quiz;
+          const quizId = quiz?.id ?? state.pages[state.currentPageIndex]?.id ?? "active-quiz";
+          for (const result of ((content.results ?? []) as ResultItem[])) {
+            const wrong = result.correct === false || result.verdict === "wrong" || result.verdict === "skipped";
+            if (!wrong) continue;
+            const question = quiz?.questions.find((candidate) => candidate.id === result.id);
+            get().addWrongAnswer({
+              key: `${quizId}:${result.id}`,
+              quizId,
+              questionId: result.id,
+              question: result.question ?? question?.question ?? result.id,
+              userAnswer: result.user_answer,
+              correctAnswer: result.correct_answer ?? question?.answer,
+              explanation: result.explanation,
+              timestamp: Date.now(),
+              reason: result.verdict === "skipped" ? "skip" : "wrong",
+            });
+          }
+        }
         const pages = [...get().pages, msg.page];
         const state = get();
         const currentPageIndex = state.currentPageIndex >= 0 ? state.currentPageIndex : pages.length - 1;
@@ -422,8 +493,28 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
         get().resetQuiz(quiz);
         break;
       }
-      case "show_result":
+      case "show_result": {
         get().setAgentPending(get().currentSessionId, false);
+        get().applyResultGrades(msg.results as ResultItem[]);
+        const state = get();
+        const quiz = state.quiz;
+        const quizId = quiz?.id ?? state.pages[state.currentPageIndex]?.id ?? "active-quiz";
+        for (const result of (msg.results as ResultItem[])) {
+          const wrong = result.correct === false || result.verdict === "wrong" || result.verdict === "skipped";
+          if (!wrong) continue;
+          const question = quiz?.questions.find((candidate) => candidate.id === result.id);
+          get().addWrongAnswer({
+            key: `${quizId}:${result.id}`,
+            quizId,
+            questionId: result.id,
+            question: result.question ?? question?.question ?? result.id,
+            userAnswer: result.user_answer,
+            correctAnswer: result.correct_answer ?? question?.answer,
+            explanation: result.explanation,
+            timestamp: Date.now(),
+            reason: result.verdict === "skipped" ? "skip" : "wrong",
+          });
+        }
         set({
           result: {
             results: msg.results as ResultItem[],
@@ -432,6 +523,7 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
           currentView: "result",
         });
         break;
+      }
       case "set_progress":
         set({ progress: { percent: msg.percent, label: msg.label ?? null } });
         break;
@@ -482,6 +574,8 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
             currentView: "empty",
             currentQuestionIndex: 0,
             userAnswers: {},
+            questionGrades: {},
+            questionAttempts: {},
             pages: [],
             currentPageIndex: -1,
           });
@@ -548,6 +642,8 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
       currentView: "empty",
       currentQuestionIndex: 0,
       userAnswers: {},
+      questionGrades: {},
+      questionAttempts: {},
       pages: [],
       currentPageIndex: -1,
       favorites: [],
@@ -559,10 +655,7 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
     if (pages.length === 0) return;
     const leavingPage = pages[state.currentPageIndex];
     if (leavingPage?.kind === "quiz") {
-      saveQuizDraft(state.currentSessionId, leavingPage.id, {
-        currentQuestionIndex: state.currentQuestionIndex,
-        userAnswers: state.userAnswers,
-      });
+      saveQuizDraft(state.currentSessionId, leavingPage.id, draftFromState(state));
     }
     const currentPageIndex = Math.min(Math.max(index, 0), pages.length - 1);
     const nextPage = pages[currentPageIndex] ?? null;
@@ -581,28 +674,201 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
   nextQuestion: () => set((state) => {
     const currentQuestionIndex = state.currentQuestionIndex + 1;
     const page = state.pages[state.currentPageIndex];
-    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { currentQuestionIndex, userAnswers: state.userAnswers });
+    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { ...draftFromState(state), currentQuestionIndex });
     return { currentQuestionIndex };
   }),
   prevQuestion: () => set((state) => {
     const currentQuestionIndex = Math.max(0, state.currentQuestionIndex - 1);
     const page = state.pages[state.currentPageIndex];
-    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { currentQuestionIndex, userAnswers: state.userAnswers });
+    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { ...draftFromState(state), currentQuestionIndex });
     return { currentQuestionIndex };
   }),
   setUserAnswer: (id, value) => set((state) => {
     const userAnswers = { ...state.userAnswers, [id]: value };
     const page = state.pages[state.currentPageIndex];
-    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { currentQuestionIndex: state.currentQuestionIndex, userAnswers });
+    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { ...draftFromState(state), userAnswers });
     return { userAnswers };
   }),
+  clearUserAnswer: (id) => set((state) => {
+    const userAnswers = { ...state.userAnswers };
+    delete userAnswers[id];
+    const page = state.pages[state.currentPageIndex];
+    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { ...draftFromState(state), userAnswers });
+    return { userAnswers };
+  }),
+  setQuizMode: (mode) => set((state) => {
+    if (!state.quiz) return {};
+    const quiz = { ...state.quiz, mode };
+    const pages = state.pages.map((page, index) => {
+      if (index !== state.currentPageIndex || page.kind !== "quiz") return page;
+      const content = page.content && typeof page.content === "object" ? page.content as Record<string, unknown> : {};
+      return { ...page, content: { ...content, mode } };
+    });
+    return { quiz, pages, currentView: "quiz" };
+  }),
+  setQuestionGrade: (grade) => set((state) => {
+    const questionGrades = { ...state.questionGrades, [grade.questionId]: grade };
+    const page = state.pages[state.currentPageIndex];
+    const quizId = state.quiz?.id ?? page?.id;
+    const attempt: QuestionAttempt = {
+      id: `attempt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      questionId: grade.questionId,
+      userAnswer: grade.userAnswer,
+      grade,
+      createdAt: grade.gradedAt ?? Date.now(),
+    };
+    const questionAttempts = {
+      ...state.questionAttempts,
+      [grade.questionId]: [...(state.questionAttempts[grade.questionId] ?? []), attempt],
+    };
+    if (page?.kind === "quiz") {
+      saveQuizDraft(state.currentSessionId, page.id, { ...draftFromState(state), questionGrades, questionAttempts });
+    }
+    const wrongAnswers = grade.correct === true || grade.verdict === "correct"
+      ? markResolvedWrongAnswers(state.wrongAnswers, quizId, grade.questionId, grade.gradedAt ?? Date.now())
+      : state.wrongAnswers;
+    return { questionGrades, questionAttempts, wrongAnswers };
+  }),
+  applyResultGrades: (results) => set((state) => {
+    const now = Date.now();
+    const questionGrades = { ...state.questionGrades };
+    const questionAttempts = { ...state.questionAttempts };
+    let wrongAnswers = state.wrongAnswers;
+    const page = state.pages[state.currentPageIndex];
+    const quizId = state.quiz?.id ?? page?.id;
+    for (const result of results) {
+      const maxScore = result.maxScore ?? 1;
+      const verdict = result.verdict ?? (result.correct ? "correct" : "wrong");
+      const grade: QuestionGrade = {
+        questionId: result.id,
+        status: verdict === "skipped" ? "skipped" : "graded",
+        correct: result.correct,
+        verdict,
+        score: result.score,
+        maxScore: result.maxScore,
+        userAnswer: result.user_answer,
+        correctAnswer: result.correct_answer,
+        explanation: result.explanation,
+        gradedAt: now,
+      };
+      if (grade.score === undefined && verdict === "correct") grade.score = maxScore;
+      if (grade.score === undefined && verdict === "wrong") grade.score = 0;
+      questionGrades[result.id] = grade;
+      questionAttempts[result.id] = [
+        ...(questionAttempts[result.id] ?? []),
+        {
+          id: `attempt_${now}_${Math.random().toString(36).slice(2, 8)}`,
+          questionId: result.id,
+          userAnswer: result.user_answer,
+          grade,
+          createdAt: now,
+        },
+      ];
+      if (grade.correct === true || grade.verdict === "correct") {
+        wrongAnswers = markResolvedWrongAnswers(wrongAnswers, quizId, result.id, now);
+      }
+    }
+    if (page?.kind === "quiz") {
+      saveQuizDraft(state.currentSessionId, page.id, { ...draftFromState(state), questionGrades, questionAttempts });
+    }
+    return { questionGrades, questionAttempts, wrongAnswers };
+  }),
+  retryQuestion: (id) => set((state) => {
+    const userAnswers = { ...state.userAnswers };
+    const questionGrades = { ...state.questionGrades };
+    delete userAnswers[id];
+    delete questionGrades[id];
+    const page = state.pages[state.currentPageIndex];
+    if (page?.kind === "quiz") {
+      saveQuizDraft(state.currentSessionId, page.id, { ...draftFromState(state), userAnswers, questionGrades });
+    }
+    return { userAnswers, questionGrades };
+  }),
+  retryQuiz: () => set((state) => {
+    const userAnswers = {};
+    const questionGrades = {};
+    const page = state.pages[state.currentPageIndex];
+    if (page?.kind === "quiz") {
+      saveQuizDraft(state.currentSessionId, page.id, { ...draftFromState(state), userAnswers, questionGrades, currentQuestionIndex: 0 });
+    }
+    return { userAnswers, questionGrades, currentQuestionIndex: 0 };
+  }),
+  retryWrongQuestions: (ids) => {
+    const state = get();
+    if (!state.quiz) return false;
+
+    const targetIds = new Set(
+      ids?.length
+        ? ids
+        : Object.values(state.questionGrades)
+            .filter((grade) => grade.verdict === "wrong" || grade.verdict === "skipped" || grade.correct === false)
+            .map((grade) => grade.questionId),
+    );
+
+    if (targetIds.size === 0) return false;
+
+    const questions = state.quiz.questions.filter((question) => targetIds.has(question.id));
+    if (questions.length === 0) return false;
+
+    set({
+      quiz: {
+        ...state.quiz,
+        id: state.quiz.id,
+        attemptId: `retry_${Date.now()}`,
+        title: state.quiz.title ? `${state.quiz.title} · 错题重做` : "错题重做",
+        mode: state.quiz.mode ?? "sequential",
+        questions,
+      },
+      currentView: "quiz",
+      currentQuestionIndex: 0,
+      userAnswers: {},
+      questionGrades: {},
+    });
+    return true;
+  },
   goToQuestion: (index) => set((state) => {
     const currentQuestionIndex = Math.min(Math.max(index, 0), Math.max(0, (state.quiz?.questions.length ?? 1) - 1));
     const page = state.pages[state.currentPageIndex];
-    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { currentQuestionIndex, userAnswers: state.userAnswers });
+    if (page?.kind === "quiz") saveQuizDraft(state.currentSessionId, page.id, { ...draftFromState(state), currentQuestionIndex });
     return { currentQuestionIndex };
   }),
-  addWrongAnswer: (item) => set((s) => ({ wrongAnswers: [...s.wrongAnswers, item] })),
+  addWrongAnswer: (item) => set((s) => {
+    const key = item.key ?? wrongAnswerKey(item.quizId, item.questionId, item.question);
+    const existingIndex = s.wrongAnswers.findIndex((wrongAnswer) => {
+      const wrongKey = wrongAnswer.key ?? wrongAnswerKey(wrongAnswer.quizId, wrongAnswer.questionId, wrongAnswer.question);
+      return wrongKey === key;
+    });
+
+    if (existingIndex < 0) {
+      return {
+        wrongAnswers: [
+          ...s.wrongAnswers,
+          {
+            ...item,
+            key,
+            lastWrongAt: item.timestamp,
+            wrongCount: item.wrongCount ?? 1,
+          },
+        ],
+      };
+    }
+
+    return {
+      wrongAnswers: s.wrongAnswers.map((wrongAnswer, index) =>
+        index === existingIndex
+          ? {
+              ...wrongAnswer,
+              ...item,
+              key,
+              timestamp: wrongAnswer.timestamp,
+              lastWrongAt: item.timestamp,
+              resolvedAt: undefined,
+              wrongCount: (wrongAnswer.wrongCount ?? 1) + 1,
+            }
+          : wrongAnswer,
+      ),
+    };
+  }),
   removeWrongAnswer: (index) =>
     set((s) => ({
       wrongAnswers: s.wrongAnswers.filter((_, i) => i !== index),
@@ -612,6 +878,8 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
       quiz,
       currentQuestionIndex: 0,
       userAnswers: {},
+      questionGrades: {},
+      questionAttempts: {},
       currentView: "quiz",
     }),
   clearChoice: () => set({ choicePrompt: null }),

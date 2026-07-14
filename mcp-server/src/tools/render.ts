@@ -113,6 +113,28 @@ const toastSchema = z.object({
   toastType: z.enum(["info", "success", "warning", "error"]).optional(),
 });
 
+const choiceOptionSchema = z.union([
+  z.string(),
+  z.object({
+    id: z.string().optional().describe("Stable option id, for example A, B, C, or D. Defaults to the option position when omitted."),
+    text: z.string().describe("Option text shown to the learner."),
+    explanation: z.string().optional().describe("Optional option-level explanation shown after grading or answer reveal."),
+  }),
+]);
+
+const fillBlankSchema = z.object({
+  id: z.string().describe("Stable blank id, for example b1. User answers for multi-blank fill questions are keyed by this id."),
+  answer: z.union([z.string(), z.array(z.string())]).describe("Accepted answer for this blank. Use an array for aliases."),
+});
+
+const fillPartSchema = z.union([
+  z.string(),
+  z.object({
+    blankId: z.string().describe("The id of the blank rendered at this position."),
+    placeholder: z.string().optional().describe("Short placeholder shown inside the blank input."),
+  }),
+]);
+
 type ResultVerdict = z.infer<typeof resultVerdictSchema>;
 type ResultInputItem = z.infer<typeof resultItemSchema>;
 type ResultInputSummary = z.infer<typeof resultSummarySchema>;
@@ -237,20 +259,27 @@ export const renderTools: Record<string, { schema: z.ZodTypeAny; handler: ToolHa
 
   show_quiz: {
     schema: withConversationContext({
-      mode: z.enum(["sequential", "batch"]).optional().describe("Quiz mode. Defaults to sequential."),
+      mode: z
+        .enum(["sequential", "batch"])
+        .optional()
+        .describe("Quiz mode. Defaults to sequential. sequential is per-question practice with local feedback where possible; batch is full-set submission."),
       questions: z
         .array(
           z.object({
-            id: z.string(),
+            id: z.string().describe("Stable question id. Reuse this id in show_result results[].id."),
+            number: z.number().int().positive().optional().describe("Optional display number for the question."),
             type: z.enum(["choice", "fill", "short_answer", "code"]),
             question: z.string(),
-            answer: z.any(),
-            options: z.array(z.any()).optional(),
+            answer: z.any().describe("Correct answer. For choice questions, prefer option ids such as A/B/C/D. Legacy numeric indices still work but should not be used for new quizzes."),
+            options: z.array(choiceOptionSchema).optional().describe("Choice options. Prefer objects with id/text/explanation; strings are accepted for compatibility."),
+            blanks: z.array(fillBlankSchema).optional().describe("For multi-blank fill questions, define each blank and its accepted answer(s)."),
+            parts: z.array(fillPartSchema).optional().describe("Optional inline rendering parts for fill questions. Strings are text; objects insert a blank by blankId."),
+            explanation: z.string().optional().describe("Question-level explanation shown during review or grading."),
             language: z.string().optional(),
             test_cases: z.array(z.any()).optional(),
           }),
         )
-        .describe("Quiz questions."),
+        .describe("Quiz questions. Choice questions should use stable option ids so frontend local grading and Agent grading agree."),
     }),
     handler: async (args) => {
       const mode = args.mode ?? "sequential";

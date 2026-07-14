@@ -7,8 +7,8 @@ import { controlTools } from "./control.js";
 export const TOOL_DESCRIPTIONS: Record<string, string> = {
   show_card: "Append a durable extended-Markdown knowledge page. Content may use semantic directives, KaTeX, Mermaid, and isolated HTML/CSS/JavaScript previews when they improve learning.",
   clear_board: "Append a new-stage marker to the bound MoeReview session.",
-  show_quiz: "Render quiz questions to the bound MoeReview session.",
-  show_result: "Render structured quiz results to the bound MoeReview session. Each item must include correct, verdict, or score/maxScore.",
+  show_quiz: "Render an interactive quiz to the bound MoeReview session. Choose sequential for per-question practice or batch for full-set submission; choice answers should use option ids such as A/B/C rather than numeric indices. Fill questions may use blanks/parts for inline multi-blank input.",
+  show_result: "Render one structured grading result for a quiz attempt. Each item must include correct, verdict, or score/maxScore and should use question ids matching the quiz.",
   correct_result: "Revise a previously published result page with structured corrected grading. Requires a concrete audit reason.",
   supersede_page: "Mark a materially wrong page as superseded without deleting history. Requires a concrete audit reason.",
   update_dashboard: "Update optional dashboard widgets for connected web clients.",

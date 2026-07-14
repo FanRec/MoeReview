@@ -43,6 +43,14 @@ export function PageNavigator({ sendEvent }: PageNavigatorProps) {
     const target = pages[arrayIndex];
     if (!target) return;
     goToPage(arrayIndex);
+    if (readingMode === "review") {
+      requestAnimationFrame(() => {
+        document.getElementById(`review-page-${target.id}`)?.scrollIntoView({
+          block: "start",
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        });
+      });
+    }
     setOpen(false);
     sendEvent({
       event: "activity_log",
