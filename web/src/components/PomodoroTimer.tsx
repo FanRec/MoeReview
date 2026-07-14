@@ -68,6 +68,7 @@ interface TimerState {
   focusSecondsToday: number;
   totalFocusSeconds: number;
   statsResetVersion: number;
+  focusCompletionCounts: boolean;
   settings: TimerSettings;
   showCompletionOverlay: boolean;
   lastCompletedPhase: PomodoroPhase | null;
@@ -219,6 +220,7 @@ const DEFAULT_STATE: TimerState = {
   focusSecondsToday: 0,
   totalFocusSeconds: 0,
   statsResetVersion: TIMER_STATS_RESET_VERSION,
+  focusCompletionCounts: true,
   settings: DEFAULT_SETTINGS,
   showCompletionOverlay: false,
   lastCompletedPhase: null,
@@ -402,6 +404,7 @@ function loadTimerState(): TimerState {
         focusSecondsToday: shouldResetStats || !sameDay ? 0 : Math.max(0, Number(parsed.focusSecondsToday) || 0),
         totalFocusSeconds,
         statsResetVersion: TIMER_STATS_RESET_VERSION,
+        focusCompletionCounts: typeof parsed.focusCompletionCounts === "boolean" ? parsed.focusCompletionCounts : DEFAULT_STATE.focusCompletionCounts,
         settings,
         showCompletionOverlay: false,
         lastCompletedPhase: null,
@@ -514,6 +517,11 @@ function nextPhaseAfter(state: TimerState): PomodoroPhase {
   if (state.phase !== "focus") return "focus";
   const completed = state.cycleFocusCount + 1;
   return completed % state.settings.longBreakEvery === 0 ? "longBreak" : "shortBreak";
+}
+
+function breakPhaseAfterCompletedFocusCount(state: TimerState): PomodoroPhase {
+  if (state.cycleFocusCount > 0 && state.cycleFocusCount % state.settings.longBreakEvery === 0) return "longBreak";
+  return "shortBreak";
 }
 
 function openAudioDb(): Promise<IDBDatabase> {
@@ -905,15 +913,16 @@ export function PomodoroTimer() {
     if (state.settings.soundEnabled) playSoftBeep();
     toast[completedPhase === "focus" ? "success" : "info"](completedPhase === "focus" ? "专注结束，休息一下" : "休息结束，开始下一轮");
     setState((current) => {
-      const nextPhase = nextPhaseAfter(current);
+      const completedFocus = completedPhase === "focus";
+      const shouldCountFocus = completedFocus && current.focusCompletionCounts;
+      const nextPhase = completedFocus && !shouldCountFocus ? breakPhaseAfterCompletedFocusCount(current) : nextPhaseAfter(current);
       const nextDuration = phaseDurationSeconds(nextPhase, current.settings);
       const shouldRun = current.settings.autoStartNext;
       const currentTime = Date.now();
       const settled = settleRunningFocusTime(current, currentTime);
-      const completedFocus = completedPhase === "focus";
       const currentDate = todayKey();
       const sameDay = settled.completedFocusDate === currentDate;
-      const completedFocusCountToday = completedFocus
+      const completedFocusCountToday = shouldCountFocus
         ? (sameDay ? settled.completedFocusCountToday : 0) + 1
         : sameDay ? settled.completedFocusCountToday : 0;
       return {
@@ -925,12 +934,13 @@ export function PomodoroTimer() {
         pomodoroRemainingSeconds: nextDuration,
         completedFocusCount: completedFocusCountToday,
         completedFocusCountToday,
-        completedFocusCountTotal: completedFocus ? settled.completedFocusCountTotal + 1 : settled.completedFocusCountTotal,
-        cycleFocusCount: completedFocus ? settled.cycleFocusCount + 1 : settled.cycleFocusCount,
-        sessionFocusCount: completedFocus ? settled.sessionFocusCount + 1 : settled.sessionFocusCount,
+        completedFocusCountTotal: shouldCountFocus ? settled.completedFocusCountTotal + 1 : settled.completedFocusCountTotal,
+        cycleFocusCount: shouldCountFocus ? settled.cycleFocusCount + 1 : settled.cycleFocusCount,
+        sessionFocusCount: shouldCountFocus ? settled.sessionFocusCount + 1 : settled.sessionFocusCount,
         completedFocusDate: currentDate,
         focusSecondsToday: sameDay ? settled.focusSecondsToday : 0,
         totalFocusSeconds: settled.totalFocusSeconds,
+        focusCompletionCounts: true,
         showCompletionOverlay: current.settings.fullscreenEffect,
         lastCompletedPhase: completedPhase,
       };
@@ -1331,6 +1341,7 @@ export function PomodoroTimer() {
           cycleFocusCount: 0,
           sessionFocusCount: 0,
           sessionFocusSeconds: 0,
+          focusCompletionCounts: true,
           showCompletionOverlay: false,
           lastCompletedPhase: null,
         };
@@ -1380,6 +1391,7 @@ export function PomodoroTimer() {
         pomodoroStartedAt: null,
         pomodoroDeadlineAt: null,
         pomodoroRemainingSeconds: phaseDurationSeconds(nextPhase, current.settings),
+        focusCompletionCounts: true,
         showCompletionOverlay: false,
       };
     });
@@ -1394,7 +1406,13 @@ export function PomodoroTimer() {
       if (current.mode !== "pomodoro") return current;
       const currentTime = Date.now();
       const duration = current.pomodoroRemainingSeconds > 0 ? current.pomodoroRemainingSeconds : phaseDurationSeconds(current.phase, current.settings);
-      return { ...current, running: true, pomodoroStartedAt: currentTime, pomodoroDeadlineAt: currentTime + duration * 1000, showCompletionOverlay: false };
+      return {
+        ...current,
+        running: true,
+        pomodoroStartedAt: currentTime,
+        pomodoroDeadlineAt: currentTime + duration * 1000,
+        showCompletionOverlay: false,
+      };
     });
   }
 
@@ -1411,6 +1429,7 @@ export function PomodoroTimer() {
         pomodoroStartedAt: currentTime,
         pomodoroDeadlineAt: currentTime + duration * 1000,
         pomodoroRemainingSeconds: duration,
+        focusCompletionCounts: false,
         showCompletionOverlay: false,
       };
     });
