@@ -1,0 +1,32 @@
+{
+  "name": "moereview-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MoeReview 桌面端 - 双击即用学习工作台",
+  "author": "MoeReview",
+  "main": "./out/main/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "package": "electron-vite build && electron-builder --win --dir",
+    "package:dir": "electron-vite build && electron-builder --win --dir"
+  },
+  "dependencies": {
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@vitejs/plugin-react": "^6.0.3",
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "6.0.0-beta.1",
+    "typescript": "~5.7.2",
+    "vitest": "^4.1.10",
+    "vite": "^8.1.1"
+  }
+}

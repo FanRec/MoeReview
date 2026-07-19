@@ -1,0 +1,20 @@
+appId: com.moereview.desktop
+productName: MoeReview
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/main/**/*
+  - out/preload/**/*
+  - out/renderer/**/*
+  - package.json
+  - "!**/.vscode/*"
+  - "!**/*.map"
+extraResources:
+  - from: ../mcp-server/dist
+    to: mcp-server/dist
+    filter: ["**/*"]
+win:
+  target:
+    - target: dir
+      arch: [x64]

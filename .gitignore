@@ -52,3 +52,8 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Desktop app build artifacts
+desktop/node_modules/
+desktop/out/
+desktop/release/

@@ -1,0 +1,263 @@
+/* ============================================================
+ * MoeReview 桌面端配置向导样式（最简版）
+ * 设计原则：系统默认字体、系统默认颜色、对称布局、能用 + 不丑
+ * ============================================================ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", "Hiragino Sans GB", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #1f2328;
+  background: #ffffff;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ---------- Bootstrap 容器（loading / 错误） ---------- */
+.mr-bootstrap {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #ffffff;
+}
+
+.mr-bootstrap-card {
+  max-width: 480px;
+  width: 100%;
+  text-align: center;
+}
+
+.mr-bootstrap-title {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #1f2328;
+}
+
+.mr-bootstrap-text {
+  margin: 0;
+  color: #57606a;
+  font-size: 14px;
+}
+
+.mr-bootstrap-error {
+  margin-top: 16px;
+  padding: 12px;
+  background: #ffeef0;
+  border: 1px solid #ff9eb1;
+  border-radius: 6px;
+  color: #82071e;
+  font-size: 13px;
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+/* ---------- 配置向导容器 ---------- */
+.mr-wizard {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #f6f8fa;
+}
+
+.mr-wizard-card {
+  max-width: 560px;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  padding: 32px;
+}
+
+.mr-wizard-header {
+  margin-bottom: 24px;
+  text-align: center;
+}
+
+.mr-wizard-title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+  color: #1f2328;
+}
+
+.mr-wizard-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: #57606a;
+}
+
+.mr-wizard-step {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #57606a;
+}
+
+/* ---------- 步骤内容 ---------- */
+.mr-wizard-body {
+  margin: 24px 0;
+  min-height: 120px;
+}
+
+.mr-wizard-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: #f6f8fa;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+
+.mr-wizard-row-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #1f2328;
+}
+
+.mr-wizard-row-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #57606a;
+  word-break: break-all;
+}
+
+.mr-wizard-row-status {
+  font-size: 13px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.mr-wizard-status-installed {
+  color: #1a7f37;
+  background: #dcfce7;
+}
+
+.mr-wizard-status-missing {
+  color: #9a6700;
+  background: #fff8c5;
+}
+
+.mr-wizard-status-error {
+  color: #82071e;
+  background: #ffeef0;
+}
+
+.mr-wizard-info {
+  margin: 16px 0;
+  padding: 12px 14px;
+  background: #f6f8fa;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #1f2328;
+  line-height: 1.6;
+}
+
+.mr-wizard-info code {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  background: #eaeef2;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 12px;
+  color: #1f2328;
+}
+
+.mr-wizard-done {
+  text-align: center;
+  padding: 16px 0;
+}
+
+.mr-wizard-done-icon {
+  font-size: 32px;
+  margin-bottom: 12px;
+  color: #1a7f37;
+}
+
+.mr-wizard-done-text {
+  font-size: 15px;
+  color: #1f2328;
+  margin-bottom: 8px;
+}
+
+.mr-wizard-spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #d0d7de;
+  border-top-color: #0969da;
+  border-radius: 50%;
+  animation: mr-spin 0.8s linear infinite;
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+
+@keyframes mr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- 操作区 ---------- */
+.mr-wizard-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid #d0d7de;
+}
+
+.mr-btn {
+  font-family: inherit;
+  font-size: 14px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid rgba(209, 213, 218, 0.5);
+  background: #f6f8fa;
+  color: #1f2328;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.mr-btn:hover:not(:disabled) {
+  background: #e9ebef;
+}
+
+.mr-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.mr-btn-primary {
+  background: #0969da;
+  color: #ffffff;
+  border-color: #0969da;
+}
+
+.mr-btn-primary:hover:not(:disabled) {
+  background: #0860c9;
+}
