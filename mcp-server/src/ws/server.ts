@@ -769,9 +769,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, pa
   return false;
 }
 
-function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, path: string): void {
+function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, path: string, staticDir?: string): void {
   const safePath = normalize(path).replace(/^(\.\.[/\\])+/, "").replace(/\\/g, "/");
-  const root = WEB_DIST;
+  const root = staticDir ?? WEB_DIST;
+  const portForHint = typeof staticDir === "string" ? "<dynamic>" : PORT;
 
   if (!existsSync(root)) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -780,7 +781,7 @@ function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, path: 
         "<body style='font-family:-apple-system,sans-serif;padding:2rem'>" +
         "<h2>MoeReview Hub is running.</h2>" +
         "<p>Web frontend not built yet. Run <code>npm run build</code> in <code>web/</code>.</p>" +
-        `<p>WebSocket endpoint: <code>ws://localhost:${PORT}/ws</code></p>` +
+        `<p>WebSocket endpoint: <code>ws://localhost:${portForHint}/ws</code></p>` +
         "</body>",
     );
     return;
@@ -801,14 +802,29 @@ function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, path: 
   });
 }
 
-export async function startHttpWsServer(): Promise<http.Server> {
+export interface HubOptions {
+  port?: number;
+  staticDir?: string;
+  host?: string;
+}
+
+export interface HubHandle {
+  server: http.Server;
+  close: () => Promise<void>;
+}
+
+export async function startHttpWsServer(opts: HubOptions = {}): Promise<HubHandle> {
   await initSessions();
+
+  const port = opts.port ?? PORT;
+  const host = opts.host ?? "127.0.0.1";
+  const staticDir = opts.staticDir ?? WEB_DIST;
 
   const httpServer = http.createServer((req, res) => {
     const path = decodeURIComponent((req.url || "/").split("?")[0]);
     void handleApi(req, res, path)
       .then((handled) => {
-        if (!handled) serveStatic(req, res, path);
+        if (!handled) serveStatic(req, res, path, staticDir);
       })
       .catch((error) => {
         json(res, 500, { error: error instanceof Error ? error.message : "failed" });
@@ -830,7 +846,7 @@ export async function startHttpWsServer(): Promise<http.Server> {
     ws.on("error", () => webClients.delete(client.id));
   });
 
-  setInterval(() => {
+  const staleTimer = setInterval(() => {
     const now = Date.now();
     for (const agent of agents.values()) {
       if (now - agent.lastSeenAt <= AGENT_STALE_MS) continue;
@@ -842,17 +858,24 @@ export async function startHttpWsServer(): Promise<http.Server> {
     }
   }, 10_000).unref();
 
-  httpServer.listen(PORT, () => {
-    console.error(`[moereview] Hub listening on http://localhost:${PORT}`);
+  await new Promise<void>((resolve, reject) => {
+    httpServer.once("error", reject);
+    httpServer.listen(port, host, () => {
+      httpServer.removeListener("error", reject);
+      console.error(`[moereview] Hub listening on http://${host}:${port}`);
+      resolve();
+    });
   });
 
-  httpServer.on("error", (err: NodeJS.ErrnoException) => {
-    if (err.code === "EADDRINUSE") {
-      console.error(`[moereview] Port ${PORT} is already in use. Stop the existing process or set MOEREVIEW_HUB_PORT.`);
-    } else {
-      console.error("[moereview] Hub server error:", err.message);
-    }
-  });
+  const close = async (): Promise<void> => {
+    clearInterval(staleTimer);
+    await new Promise<void>((resolve) => {
+      wss.close((err) => (err ? resolve() : resolve()));
+    });
+    await new Promise<void>((resolve) => {
+      httpServer.close(() => resolve());
+    });
+  };
 
-  return httpServer;
+  return { server: httpServer, close };
 }
