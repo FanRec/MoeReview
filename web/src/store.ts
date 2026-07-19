@@ -478,19 +478,21 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
         set({
           pages,
           currentPageIndex,
+          progress: null,
           ...pageToState(page, draft),
         });
         break;
       }
       case "show_card":
         get().setAgentPending(get().currentSessionId, false);
-        set({ card: { title: msg.title, content: msg.content }, currentView: "card" });
+        set({ card: { title: msg.title, content: msg.content }, currentView: "card", progress: null });
         break;
       case "show_quiz": {
         get().setAgentPending(get().currentSessionId, false);
         // 收到新 quiz:重置做题状态(保留错题本)
         const quiz: Quiz = { mode: msg.mode, questions: msg.questions };
         get().resetQuiz(quiz);
+        set({ progress: null });
         break;
       }
       case "show_result": {
@@ -521,6 +523,7 @@ export const useExamForgeStore = create<ExamForgeState>()((set, get) => ({
             summary: msg.summary as ResultSummary | undefined,
           },
           currentView: "result",
+          progress: null,
         });
         break;
       }

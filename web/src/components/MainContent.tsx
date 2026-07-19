@@ -8,6 +8,7 @@ import { CardView } from "./CardView";
 import { EmptyView } from "./EmptyView";
 import { PageFallbackView } from "./PageFallbackView";
 import { PageNavigator } from "./PageNavigator";
+import { PageSkeleton } from "./PageSkeleton";
 import { QuizView } from "./QuizView";
 import { ResultView } from "./ResultView";
 import { ReviewTimeline } from "./ReviewTimeline";
@@ -272,6 +273,7 @@ export function MainContent({ sendEvent }: MainContentProps) {
   const currentSessionId = useExamForgeStore((state) => state.currentSessionId);
   const nextPage = useExamForgeStore((state) => state.nextPage);
   const prevPage = useExamForgeStore((state) => state.prevPage);
+  const progress = useExamForgeStore((state) => state.progress);
   const readingMode = useWorkspaceStore((state) => state.readingMode);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const previousLocationRef = useRef<{ sessionId: string; pageId: string; readingMode: typeof readingMode } | null>(null);
@@ -433,7 +435,7 @@ export function MainContent({ sendEvent }: MainContentProps) {
           <div className="view-stage review-stage"><ReviewTimeline /></div>
         ) : (
           <div className={`view-stage${view === "empty" ? " empty-stage" : ""}`} key={`${currentPageIndex}-${view}`}>
-              {view === "empty" && <EmptyView />}
+              {view === "empty" && (progress ? <PageSkeleton /> : <EmptyView />)}
               {view === "card" && <CardView />}
               {view === "quiz" && <QuizView sendEvent={sendEvent} />}
               {view === "result" && <ResultView />}
