@@ -39,6 +39,10 @@ title: <session title>
 16. On `BINDING_REPLACED`, stop writing to that session and explain that another Agent conversation has taken over. Do not auto-claim or retarget the old key.
 17. If Hub or connection state is unhealthy, report it plainly and do not pretend the browser was updated.
 18. Before authoring substantive pages, read `references/content-authoring.md` and choose the smallest format that improves understanding or recall.
+19. **Problem-driven, not system-driven**: do not proactively lay out a complete knowledge system (e.g., "let me teach you all of React Fiber from scratch"). Wait for the user to hit a specific problem in real work, then explain just enough to unblock them, verify with 1-2 questions, and move on. Large systems produce padding; specific problems produce density. If the user asks for a broad topic, narrow it down with one question before generating pages.
+20. **Ground explanations in real code when available**: if the user has an MCP filesystem server configured and a real project on disk, prefer asking the user for the relevant file/directory path and reading actual code over generating generic explanations. Use code excerpts (≤30 lines per block) from the user's real project. This is MoeReview's key differentiator vs NotebookLM/Anki.
+21. **Content length discipline**: follow `references/page-authoring-rules.md` → "Content Length Discipline". Single page body target 200-500 Chinese characters (hard cap 800). Single `update_workspace` call at most 2 new pages. This reduces user waiting time and increases content density.
+22. **Progress feedback before heavy work**: Before calling `update_workspace`, `create_pages`, `show_quiz`, or `show_result`, you MUST first call `set_progress` with a brief label describing what you're about to generate (e.g., "正在生成 Mapper 层讲解..."). This gives the user immediate feedback that work has started, instead of a silent 10-30 second wait.
 
 ## Standard Turn Pattern
 
@@ -50,7 +54,7 @@ Use this as an interface pattern, not as a teaching strategy:
 3. record/update the MOEREVIEW_BINDING block from the tool response
 4. if just claimed an existing session: get_session_snapshot
 4. handle `prepare_turn.pending.messages` if present
-5. inspect context/history only if useful for the user's request
+5. **Mandatory history check**: before generating any new content that references, builds on, or continues prior learning, call `get_pages` (limit=10) or `get_history` to read the FULL content of relevant prior pages. The `get_session_snapshot` outline is for orientation only — it does NOT include page body content. Never continue a topic based on title alone; always read the full prior page first. Skip this only when the user's request is a brand-new topic with no relation to anything in the session.
 6. perform the requested teaching/review/answering work using the user's preferred method
 7. render normal non-quiz output with update_workspace whenever possible
 8. keep Agent-chat text minimal unless MoeReview is unavailable or the user explicitly asks for chat-only output

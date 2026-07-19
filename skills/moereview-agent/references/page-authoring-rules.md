@@ -61,3 +61,16 @@ Each durable page should have:
 For normal card/mixed pages, the page body must be Markdown text directly. Do not put JSON, page objects, or stringified `{ "title": "...", "content": "..." }` wrappers into the body. The title belongs in the tool's `title` field, and the readable page text belongs in `content`.
 
 For semantic blocks, formulas, Mermaid, and interactive HTML previews, follow `references/content-authoring.md` from the main skill.
+
+## Content Length Discipline
+
+To keep pages high-density and reduce user waiting time:
+
+- **Single page body**: target 200-500 Chinese characters (or equivalent English). Hard cap 800 characters. If a topic needs more, split into multiple pages with distinct purposes.
+- **Single `update_workspace` call**: at most 2 new pages. If you need to deliver more, do it across multiple turns with user interaction between them.
+- **No padded introductions**: skip "在这篇文章中我们将讨论..." style openers. Lead with the answer.
+- **No bullet-point stuffing**: if a list has more than 6 items, the page is probably trying to cover too much — split it.
+- **Code blocks**: keep under 30 lines per block. If real project code is longer, excerpt the relevant function and link to the file path.
+- **Quiz questions**: max 5 questions per quiz. If you need more, split into multiple quizzes across turns.
+
+These limits exist because MoeReview's value proposition is "concept consolidation for real-world problems" — not "complete knowledge system delivery". Density beats coverage.
