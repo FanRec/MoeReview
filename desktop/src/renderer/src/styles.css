@@ -1,31 +1,8 @@
 /* ============================================================
  * MoeReview 桌面端配置向导样式（最简版）
  * 设计原则：系统默认字体、系统默认颜色、对称布局、能用 + 不丑
+ * 注意:全局 body / reset 样式由 @web/index.css 负责,这里只定义 .mr-* 组件
  * ============================================================ */
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-    "Microsoft YaHei", "Hiragino Sans GB", sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
-  color: #1f2328;
-  background: #ffffff;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
 
 /* ---------- Bootstrap 容器（loading / 错误） ---------- */
 .mr-bootstrap {

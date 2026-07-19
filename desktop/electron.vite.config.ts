@@ -33,6 +33,9 @@ export default defineConfig({
       alias: {
         "@": webSrc,
         "@web": webSrc,
+        // katex / highlight.js 只在 web/node_modules 安装,desktop 通过 alias 引用其 CSS
+        "katex/dist/katex.min.css": resolve(webRoot, "node_modules", "katex", "dist", "katex.min.css"),
+        "highlight.js/styles/github-dark.css": resolve(webRoot, "node_modules", "highlight.js", "styles", "github-dark.css"),
       },
       dedupe: ["react", "react-dom"],
     },
