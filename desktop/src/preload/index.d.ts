@@ -1,6 +1,9 @@
 // desktop/src/preload/index.d.ts
+export type AgentKind = "claude-desktop" | "claude-cli" | "codex";
+
 export interface DetectedAgent {
   id: string;
+  kind: AgentKind;
   name: string;
   configPath: string;
   installed: boolean;
@@ -19,9 +22,11 @@ export interface MoereviewDesktopAPI {
   markLaunched(): Promise<void>;
   config: {
     detectAgents(): Promise<DetectedAgent[]>;
+    writeAgentConfig(agentId: string): Promise<WriteResult>;
     writeClaudeConfig(): Promise<WriteResult>;
     getAdapterPath(): Promise<string>;
     readClaudeConfig(): Promise<unknown | null>;
+    readAgentConfig(agentId: string): Promise<unknown | null>;
   };
 }
 

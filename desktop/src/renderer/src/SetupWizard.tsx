@@ -1,12 +1,16 @@
 // desktop/src/renderer/src/SetupWizard.tsx
 /**
- * 最简配置向导：3 步状态机 detect → confirm → done
- * 系统默认字体、系统默认颜色、对称布局。目标是"能用 + 不丑"。
+ * 多客户端配置向导:detect → select → writing → done
+ * 检测 Claude Desktop / Claude CLI / Codex 三个客户端,让用户勾选要配哪个,
+ * 然后批量写入所有勾选的客户端配置。
  */
 import { useEffect, useState } from "react";
 
+type AgentKind = "claude-desktop" | "claude-cli" | "codex";
+
 interface DetectedAgent {
   id: string;
+  kind: AgentKind;
   name: string;
   configPath: string;
   installed: boolean;
@@ -19,10 +23,14 @@ interface WriteResult {
   backupPath?: string;
 }
 
-type Step = "detect" | "confirm" | "done";
+interface AgentWriteOutcome {
+  agent: DetectedAgent;
+  result: WriteResult;
+}
+
+type Step = "detect" | "select" | "writing" | "done";
 
 interface SetupWizardProps {
-  /** 完成后回调（用户点击"进入工作台"） */
   onComplete: () => void;
 }
 
@@ -31,13 +39,12 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
   const [agents, setAgents] = useState<DetectedAgent[]>([]);
   const [detecting, setDetecting] = useState(false);
   const [detectError, setDetectError] = useState<string | null>(null);
-  const [writing, setWriting] = useState(false);
-  const [writeResult, setWriteResult] = useState<WriteResult | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [outcomes, setOutcomes] = useState<AgentWriteOutcome[]>([]);
   const [writeError, setWriteError] = useState<string | null>(null);
 
   const api = window.moereviewDesktop;
 
-  // 进入 detect 步骤时自动检测一次
   useEffect(() => {
     if (step !== "detect") return;
     void runDetect();
@@ -50,37 +57,52 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
     try {
       const list = await api.config.detectAgents();
       setAgents(list);
+      // 默认勾选所有已安装的
+      setSelected(new Set(list.filter((a) => a.installed).map((a) => a.id)));
     } catch (err) {
       setDetectError(err instanceof Error ? err.message : String(err));
       setAgents([]);
+      setSelected(new Set());
     } finally {
       setDetecting(false);
     }
   }
 
+  function toggleAgent(id: string): void {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   async function handleWrite(): Promise<void> {
-    setWriting(true);
+    setStep("writing");
     setWriteError(null);
+    setOutcomes([]);
+    const results: AgentWriteOutcome[] = [];
     try {
-      const result = await api.config.writeClaudeConfig();
-      setWriteResult(result);
-      if (result.ok) {
-        await api.markLaunched().catch(() => {
-          // markLaunched 失败不阻塞流程
-        });
-        setStep("done");
-      } else {
-        setWriteError(result.error ?? "未知错误");
+      for (const agentId of selected) {
+        const agent = agents.find((a) => a.id === agentId);
+        if (!agent) continue;
+        const result = await api.config.writeAgentConfig(agentId);
+        results.push({ agent, result });
+        setOutcomes([...results]);
       }
+      await api.markLaunched().catch(() => {
+        // markLaunched 失败不阻塞流程
+      });
+      setStep("done");
     } catch (err) {
       setWriteError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setWriting(false);
+      setOutcomes([...results]);
+      setStep("done");
     }
   }
 
-  const claudeAgent = agents.find((a) => a.id === "claude") ?? null;
-  const hasClaude = claudeAgent?.installed === true;
+  const installedCount = agents.filter((a) => a.installed).length;
+  const selectedCount = selected.size;
 
   return (
     <div className="mr-wizard">
@@ -88,7 +110,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
         <header className="mr-wizard-header">
           <h1 className="mr-wizard-title">配置 MoeReview MCP</h1>
           <p className="mr-wizard-subtitle">
-            让 Claude Desktop 能够连接 MoeReview 工作台
+            让你的 AI 客户端能够连接 MoeReview 工作台
           </p>
           <p className="mr-wizard-step">{stepLabel(step)}</p>
         </header>
@@ -102,16 +124,18 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
               onRetry={() => void runDetect()}
             />
           )}
-          {step === "confirm" && (
-            <ConfirmStep
-              claudeAgent={claudeAgent}
-              hasClaude={hasClaude}
-              writing={writing}
-              error={writeError}
+          {step === "select" && (
+            <SelectStep
+              agents={agents}
+              selected={selected}
+              onToggle={toggleAgent}
             />
           )}
+          {step === "writing" && (
+            <WritingStep outcomes={outcomes} total={selectedCount} />
+          )}
           {step === "done" && (
-            <DoneStep result={writeResult} />
+            <DoneStep outcomes={outcomes} error={writeError} />
           )}
         </section>
 
@@ -129,20 +153,19 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
               <button
                 type="button"
                 className="mr-btn mr-btn-primary"
-                onClick={() => setStep("confirm")}
-                disabled={detecting}
+                onClick={() => setStep("select")}
+                disabled={detecting || installedCount === 0}
               >
                 下一步
               </button>
             </>
           )}
-          {step === "confirm" && (
+          {step === "select" && (
             <>
               <button
                 type="button"
                 className="mr-btn"
                 onClick={() => setStep("detect")}
-                disabled={writing}
               >
                 返回
               </button>
@@ -150,9 +173,9 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
                 type="button"
                 className="mr-btn mr-btn-primary"
                 onClick={() => void handleWrite()}
-                disabled={writing || !hasClaude}
+                disabled={selectedCount === 0}
               >
-                {writing ? "写入中…" : "写入配置"}
+                写入配置({selectedCount})
               </button>
             </>
           )}
@@ -172,9 +195,10 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
 }
 
 function stepLabel(step: Step): string {
-  if (step === "detect") return "第 1 步 / 共 3 步：检测 Claude Desktop";
-  if (step === "confirm") return "第 2 步 / 共 3 步：确认并写入配置";
-  return "第 3 步 / 共 3 步：完成";
+  if (step === "detect") return "第 1 步 / 共 4 步:检测已安装的 MCP 客户端";
+  if (step === "select") return "第 2 步 / 共 4 步:选择要配置的客户端";
+  if (step === "writing") return "第 3 步 / 共 4 步:写入配置";
+  return "第 4 步 / 共 4 步:完成";
 }
 
 // ---------- 步骤组件 ----------
@@ -203,7 +227,7 @@ function DetectStep({
     return (
       <>
         <div className="mr-wizard-info">
-          检测失败：
+          检测失败:
           <div style={{ marginTop: 6, color: "#82071e" }}>{error}</div>
         </div>
         <button type="button" className="mr-btn" onClick={onRetry}>
@@ -218,7 +242,7 @@ function DetectStep({
       <div className="mr-wizard-info">
         未检测到任何 MCP 客户端。
         <br />
-        请先安装 Claude Desktop 后再运行本向导。
+        请先安装 Claude Desktop / Claude CLI / Codex 中的一个,再运行本向导。
       </div>
     );
   }
@@ -244,89 +268,161 @@ function DetectStep({
       ))}
       {!agents.some((a) => a.installed) && (
         <div className="mr-wizard-info">
-          未检测到已安装的 Claude Desktop。请先安装后点击"重新检测"。
+          未检测到已安装的客户端。请先安装至少一个,然后点击"重新检测"。
         </div>
       )}
     </>
   );
 }
 
-function ConfirmStep({
-  claudeAgent,
-  hasClaude,
-  writing,
-  error,
+function SelectStep({
+  agents,
+  selected,
+  onToggle,
 }: {
-  claudeAgent: DetectedAgent | null;
-  hasClaude: boolean;
-  writing: boolean;
-  error: string | null;
+  agents: DetectedAgent[];
+  selected: Set<string>;
+  onToggle: (id: string) => void;
 }) {
-  if (!claudeAgent) {
-    return (
-      <div className="mr-wizard-info">
-        未检测到 Claude Desktop 配置路径，请返回上一步重新检测。
-      </div>
-    );
-  }
-
-  if (!hasClaude) {
-    return (
-      <div className="mr-wizard-info">
-        Claude Desktop 未安装，无法写入配置。请先安装 Claude Desktop。
-      </div>
-    );
-  }
+  const installed = agents.filter((a) => a.installed);
+  const notInstalled = agents.filter((a) => !a.installed);
 
   return (
     <>
       <div className="mr-wizard-info">
-        将在以下路径写入 MCP 配置：
-        <div style={{ marginTop: 6 }}>
-          <code>{claudeAgent.configPath}</code>
-        </div>
-        <div style={{ marginTop: 8 }}>
-          写入前会自动备份原文件（<code>.moereview.bak</code>），可随时还原。
-        </div>
+        勾选要配置 MoeReview 的客户端(可多选)。未安装的也可以勾选,会自动创建配置文件。
       </div>
-      {error && (
-        <div className="mr-wizard-info" style={{ background: "#ffeef0", borderColor: "#ff9eb1", color: "#82071e" }}>
-          写入失败：{error}
-        </div>
+      {installed.length > 0 && (
+        <div className="mr-wizard-section-title">已安装</div>
       )}
-      {writing && (
-        <div className="mr-wizard-info">
-          <span className="mr-wizard-spinner" />
-          正在写入配置…
-        </div>
+      {installed.map((agent) => (
+        <label className="mr-wizard-row mr-wizard-check" key={agent.id}>
+          <div>
+            <div className="mr-wizard-row-name">{agent.name}</div>
+            <div className="mr-wizard-row-meta">{agent.configPath}</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={selected.has(agent.id)}
+            onChange={() => onToggle(agent.id)}
+          />
+        </label>
+      ))}
+      {notInstalled.length > 0 && (
+        <div className="mr-wizard-section-title">未安装(仍可写入配置)</div>
       )}
+      {notInstalled.map((agent) => (
+        <label className="mr-wizard-row mr-wizard-check" key={agent.id}>
+          <div>
+            <div className="mr-wizard-row-name">{agent.name}</div>
+            <div className="mr-wizard-row-meta">{agent.configPath}</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={selected.has(agent.id)}
+            onChange={() => onToggle(agent.id)}
+          />
+        </label>
+      ))}
     </>
   );
 }
 
-function DoneStep({ result }: { result: WriteResult | null }) {
+function WritingStep({
+  outcomes,
+  total,
+}: {
+  outcomes: AgentWriteOutcome[];
+  total: number;
+}) {
+  return (
+    <div className="mr-wizard-info">
+      <span className="mr-wizard-spinner" />
+      正在写入配置…({outcomes.length}/{total})
+      <div style={{ marginTop: 12 }}>
+        {outcomes.map((o) => (
+          <div key={o.agent.id} className="mr-wizard-row-meta">
+            {o.agent.name}:{o.result.ok ? "✓ 成功" : "✗ 失败"}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DoneStep({
+  outcomes,
+  error,
+}: {
+  outcomes: AgentWriteOutcome[];
+  error: string | null;
+}) {
+  const successCount = outcomes.filter((o) => o.result.ok).length;
+  const failed = outcomes.filter((o) => !o.result.ok);
+
   return (
     <div className="mr-wizard-done">
-      <div className="mr-wizard-done-icon">✓</div>
-      <div className="mr-wizard-done-text">MCP 配置已成功写入！</div>
-      {result?.configPath && (
-        <div className="mr-wizard-row-meta" style={{ textAlign: "center" }}>
-          {result.configPath}
+      <div className="mr-wizard-done-icon">{successCount > 0 ? "✓" : "!"}</div>
+      <div className="mr-wizard-done-text">
+        {successCount > 0
+          ? `成功配置 ${successCount} 个客户端!`
+          : "全部写入失败"}
+      </div>
+      {outcomes.map((o) => (
+        <div
+          key={o.agent.id}
+          className="mr-wizard-row"
+          style={{ marginTop: 8, fontSize: 13 }}
+        >
+          <div>
+            <div className="mr-wizard-row-name">
+              {o.result.ok ? "✓" : "✗"} {o.agent.name}
+            </div>
+            {o.result.configPath && (
+              <div className="mr-wizard-row-meta">{o.result.configPath}</div>
+            )}
+            {o.result.backupPath && (
+              <div className="mr-wizard-row-meta">
+                备份:{o.result.backupPath}
+              </div>
+            )}
+            {!o.result.ok && o.result.error && (
+              <div
+                className="mr-wizard-row-meta"
+                style={{ color: "#82071e" }}
+              >
+                错误:{o.result.error}
+              </div>
+            )}
+          </div>
         </div>
-      )}
-      {result?.backupPath && (
-        <div className="mr-wizard-row-meta" style={{ textAlign: "center", marginTop: 6 }}>
-          备份已保存：{result.backupPath}
+      ))}
+      {error && (
+        <div
+          className="mr-wizard-info"
+          style={{
+            marginTop: 12,
+            background: "#ffeef0",
+            borderColor: "#ff9eb1",
+            color: "#82071e",
+          }}
+        >
+          写入过程出错:{error}
         </div>
       )}
       <div className="mr-wizard-info" style={{ marginTop: 16, textAlign: "left" }}>
-        <strong>下一步：</strong>
+        <strong>下一步:</strong>
         <ol style={{ margin: "8px 0 0 18px", padding: 0 }}>
-          <li>完全退出 Claude Desktop（含托盘图标）</li>
-          <li>重新启动 Claude Desktop</li>
-          <li>在 Claude 中说"用 MoeReview 开始复习"验证连接</li>
+          <li>完全退出已配置的客户端(含托盘图标)</li>
+          <li>重新启动客户端</li>
+          <li>在客户端中说"用 MoeReview 开始复习"验证连接</li>
         </ol>
       </div>
+      {failed.length > 0 && (
+        <div className="mr-wizard-row-meta" style={{ marginTop: 8 }}>
+          失败的客户端可稍后重试,不影响已成功的客户端使用。
+        </div>
+      )}
     </div>
   );
 }

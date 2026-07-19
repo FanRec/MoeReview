@@ -261,3 +261,28 @@ body {
 .mr-btn-primary:hover:not(:disabled) {
   background: #0860c9;
 }
+
+/* ---------- 多客户端选择 ---------- */
+.mr-wizard-check {
+  cursor: pointer;
+  user-select: none;
+}
+
+.mr-wizard-check:hover {
+  background: #eaeef2;
+}
+
+.mr-wizard-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.mr-wizard-section-title {
+  margin: 16px 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #57606a;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}

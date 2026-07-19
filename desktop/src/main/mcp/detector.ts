@@ -3,9 +3,9 @@ import { app } from "electron";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import type { DetectedAgent } from "./types";
+import type { AgentKind, DetectedAgent } from "./types";
 
-export function getClaudeConfigPath(): string {
+export function getClaudeDesktopConfigPath(): string {
   switch (process.platform) {
     case "win32":
       return join(app.getPath("appData"), "Claude", "claude_desktop_config.json");
@@ -18,14 +18,59 @@ export function getClaudeConfigPath(): string {
   }
 }
 
+export function getClaudeCliConfigPath(): string {
+  return join(homedir(), ".claude.json");
+}
+
+export function getCodexConfigPath(): string {
+  return join(homedir(), ".codex", "config.toml");
+}
+
+const AGENT_REGISTRY: ReadonlyArray<{
+  id: string;
+  kind: AgentKind;
+  name: string;
+  getPath: () => string;
+}> = [
+  {
+    id: "claude-desktop",
+    kind: "claude-desktop",
+    name: "Claude Desktop",
+    getPath: getClaudeDesktopConfigPath,
+  },
+  {
+    id: "claude-cli",
+    kind: "claude-cli",
+    name: "Claude CLI",
+    getPath: getClaudeCliConfigPath,
+  },
+  {
+    id: "codex",
+    kind: "codex",
+    name: "Codex (Desktop + CLI)",
+    getPath: getCodexConfigPath,
+  },
+];
+
 export function detectAgents(): DetectedAgent[] {
-  const claudePath = getClaudeConfigPath();
-  return [
-    {
-      id: "claude",
-      name: "Claude Desktop",
-      configPath: claudePath,
-      installed: existsSync(claudePath),
-    },
-  ];
+  return AGENT_REGISTRY.map((entry) => {
+    const configPath = entry.getPath();
+    return {
+      id: entry.id,
+      kind: entry.kind,
+      name: entry.name,
+      configPath,
+      installed: existsSync(configPath),
+    };
+  });
+}
+
+export function getAgentConfigPath(id: string): string | null {
+  const entry = AGENT_REGISTRY.find((agent) => agent.id === id);
+  return entry ? entry.getPath() : null;
+}
+
+// 向后兼容:旧代码用 getClaudeConfigPath
+export function getClaudeConfigPath(): string {
+  return getClaudeDesktopConfigPath();
 }
