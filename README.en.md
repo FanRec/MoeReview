@@ -1,8 +1,9 @@
 <h1 align="center">MoeReview</h1>
 
 <p align="center">
-  <strong>A local-first learning workspace for MCP-capable AI agents</strong><br />
-  Let the agent handle reasoning; let the browser keep the learning workflow stable.
+  <strong>A technical review cockpit for AI engineers · leverage MCP agents, not build your own</strong><br />
+  You already use Claude Desktop / Cursor / Codex, but learning content disappears when the chat closes.<br />
+  MoeReview lets the agent persist explanations, quizzes, and wrong answers into stable pages.
 </p>
 
 <p align="center">
@@ -59,6 +60,7 @@
 <summary><strong>◇ Open table of contents</strong></summary>
 
 - [Product Preview](#product-preview)
+- [How it differs from existing tools](#how-it-differs-from-existing-tools)
 - [What it solves](#what-it-solves)
 - [Highlights](#highlights)
 - [Architecture](#architecture)
@@ -77,28 +79,48 @@
 
 </details>
 
+<a id="how-it-differs-from-existing-tools"></a>
+## ✦ How it differs from existing tools
+
+| | NotebookLM | Anki | Obsidian + AI | **MoeReview** |
+|---|---|---|---|---|
+| Leverages your existing agent | ×(own model) | ×(no agent) | partial | ✓(MCP reuses Claude/Cursor) |
+| Agent actively generates/grades quizzes | × | × | partial | ✓ |
+| Persists learning content as stable UI | partial(notes) | ×(cards) | ✓(manual) | ✓(agent-authored) |
+| Local-first | × | ✓ | ✓ | ✓ |
+| Onboarding cost | zero(upload) | medium(card design) | high(plugins) | medium(needs MCP client) |
+
+**Where MoeReview fits**: you already use an MCP client and want agent-generated learning content to live in a stable UI instead of scattering across chat logs.
+
 <a id="what-it-solves"></a>
 ## ✦ What it solves
 
-Many AI learning tools mix explanations, questions, answers, status, and reminders into one chat log. MoeReview separates the workflow into stable, reviewable interface layers:
+If you are preparing for a system-design interview, reading React Fiber source, or picking up a new framework —
+you probably ask Claude / Cursor for explanations and verify understanding with quizzes.
 
-- **Preserve**: durable content becomes learning pages.
-- **Guide**: transient status and next steps stay in the side panel.
-- **Interact**: the agent can wait for answers and messages from the Web UI.
-- **Continue**: history remains available when no agent is connected.
+But everything lives in chat logs:
+
+- Close the conversation, the explanation is gone
+- Wrong answers are not reviewable
+- Progress is not tracked
+- Review plans are scattered across multiple chats
+
+MoeReview lets the agent persist explanations, quizzes, grading, and wrong answers into a stable browser workspace.
+The agent reasons; the browser remembers. Restarting the agent does not lose learning state.
 
 > The learning workspace should not be hostage to the agent process lifecycle.
 
 <a id="highlights"></a>
 ## ✦ Highlights
 
-- Long-lived `MoeReview Hub`; the Web UI does not depend on agent startup.
-- Temporary `MCP Agent Adapter`; it only forwards MCP tool calls to the Hub.
-- Session-scoped history: pages, favorites, wrong answers, QA history, and activity logs.
-- Quiz rendering, answer collection, result pages, and wrong-answer persistence.
-- Side `Guidance Panel` for transient status, suggestions, and next steps.
-- History review without an active agent connection.
-- Local storage by default; no account or cloud service required.
+- Long-lived `MoeReview Hub`; the Web UI does not depend on agent startup (restart Claude without losing pages)
+- Temporary `MCP Agent Adapter`; only forwards tool calls (stateless, restartable)
+- Session-scoped history: pages, favorites, wrong answers, QA history, and activity logs
+- Code sandbox: Python (Pyodide WASM) + C/Java subprocess (good for algorithm-question verification)
+- Quiz loop: generate → answer → grade → result page → wrong-answer persistence
+- Side `Guidance Panel` for transient status, suggestions, and next steps without switching back to agent chat
+- History review without an active agent connection
+- Local storage by default; no account or cloud service required
 
 <a id="architecture"></a>
 ## ⌁ Architecture
