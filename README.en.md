@@ -1,9 +1,9 @@
 <h1 align="center">MoeReview</h1>
 
 <p align="center">
-  <strong>A technical review cockpit for AI engineers · leverage MCP agents, not build your own</strong><br />
-  You already use Claude Desktop / Cursor / Codex, but learning content disappears when the chat closes.<br />
-  MoeReview lets the agent persist explanations, quizzes, and wrong answers into stable pages.
+  <strong>A concept consolidation station for AI engineers · leverage MCP agents, not build your own</strong><br />
+  You hit a concept you don't understand while working on a real project — let the agent read your project code, explain the principle, quiz you to verify understanding, and persist it as a stable reviewable page.<br />
+  Not "review after you finish learning", but "consolidate after you hit a real problem".
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@
   <img alt="MoeReview moe-style visit counter" src="https://count.getloli.com/@FanRec_MoeReview_20260712?name=FanRec_MoeReview_20260712&amp;theme=moebooru&amp;padding=6&amp;offset=0&amp;align=center&amp;scale=1&amp;pixelated=1&amp;darkmode=auto" />
 </p>
 
-> MoeReview is not another chat wrapper. It is closer to a cockpit for AI-assisted studying: the agent handles reasoning and tutoring, while the Hub and Web UI keep sessions, quizzes, history, and interaction state stable.
+> MoeReview is not another chat wrapper. It is closer to a cockpit for AI-assisted studying: the agent handles reasoning and tutoring (and can leverage MCP filesystem to read your real project code), while the Hub and Web UI keep sessions, quizzes, history, and interaction state stable. Problem-driven, not system-driven — the agent should not lay out a complete knowledge system up front, but explain just enough to unblock you on a specific real-world problem, then verify with a quick quiz.
 
 <a id="product-preview"></a>
 ## ✦ Product Preview
@@ -86,16 +86,23 @@
 |---|---|---|---|---|
 | Leverages your existing agent | ×(own model) | ×(no agent) | partial | ✓(MCP reuses Claude/Cursor) |
 | Agent actively generates/grades quizzes | × | × | partial | ✓ |
+| Agent reads your real project code | × | × | × | ✓(via MCP filesystem) |
 | Persists learning content as stable UI | partial(notes) | ×(cards) | ✓(manual) | ✓(agent-authored) |
+| Agent picks up where you left off | × | × | partial | ✓(via get_pages reading full history) |
 | Local-first | × | ✓ | ✓ | ✓ |
 | Onboarding cost | zero(upload) | medium(card design) | high(plugins) | medium(needs MCP client) |
 
-**Where MoeReview fits**: you already use an MCP client and want agent-generated learning content to live in a stable UI instead of scattering across chat logs.
+**Where MoeReview fits**: you already use an MCP client and want the agent to explain concepts based on your real project code, generate quizzes, and persist everything into a stable UI instead of scattering across chat logs.
+
+<a id="example-scenario"></a>
+## ✦ Example scenario
+
+[Concept consolidation based on RuoYi Mapper](./docs/scenarios/ruoyi-mapper-concept.md) — while writing a RuoYi warehouse module, let the agent read `SysDeptMapper.java` from your real project, explain it based on actual code, quiz you, and persist a reviewable page. The next day the agent picks up where you left off via `get_pages`.
 
 <a id="what-it-solves"></a>
 ## ✦ What it solves
 
-If you are preparing for a system-design interview, reading React Fiber source, or picking up a new framework —
+If you are writing a RuoYi warehouse module, reading React Fiber source, or picking up a new framework —
 you probably ask Claude / Cursor for explanations and verify understanding with quizzes.
 
 But everything lives in chat logs:
@@ -103,10 +110,10 @@ But everything lives in chat logs:
 - Close the conversation, the explanation is gone
 - Wrong answers are not reviewable
 - Progress is not tracked
-- Review plans are scattered across multiple chats
+- The agent cannot pick up where you left off
 
 MoeReview lets the agent persist explanations, quizzes, grading, and wrong answers into a stable browser workspace.
-The agent reasons; the browser remembers. Restarting the agent does not lose learning state.
+The agent reasons and reads your code; the browser remembers. Restarting the agent does not lose learning state.
 
 > The learning workspace should not be hostage to the agent process lifecycle.
 
@@ -114,8 +121,9 @@ The agent reasons; the browser remembers. Restarting the agent does not lose lea
 ## ✦ Highlights
 
 - Long-lived `MoeReview Hub`; the Web UI does not depend on agent startup (restart Claude without losing pages)
+- Leverages your agent's existing capabilities: the agent reads your real project code via MCP filesystem, so explanations are grounded in actual code rather than generic talk
+- Session-scoped history: the agent reads full prior page content via `get_pages`, so it genuinely picks up where you left off
 - Temporary `MCP Agent Adapter`; only forwards tool calls (stateless, restartable)
-- Session-scoped history: pages, favorites, wrong answers, QA history, and activity logs
 - Code sandbox: Python (Pyodide WASM) + C/Java subprocess (good for algorithm-question verification)
 - Quiz loop: generate → answer → grade → result page → wrong-answer persistence
 - Side `Guidance Panel` for transient status, suggestions, and next steps without switching back to agent chat

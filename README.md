@@ -1,9 +1,9 @@
 <h1 align="center">MoeReview</h1>
 
 <p align="center">
-  <strong>给 AI 工程师的技术复习驾驶舱 · 借力 MCP Agent,不自己造 Agent</strong><br />
-  你已经有 Claude Desktop / Cursor / Codex,但学习内容塞在聊天记录里关掉就没了。<br />
-  MoeReview 让 Agent 把讲解、题目、错题沉淀成稳定页面。
+  <strong>给 AI 工程师的实战概念巩固站 · 借力 MCP Agent,不自己造 Agent</strong><br />
+  你在做实战项目,遇到不懂的概念——让 Agent 读你的项目代码、讲清楚原理、出题验证你懂了、沉淀成可回看的稳定页面。<br />
+  不是"学完再复习",是"实战中遇到的问题,搞懂后沉淀"。
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@
   <img alt="MoeReview 萌系访问计数" src="https://count.getloli.com/@FanRec_MoeReview_20260712?name=FanRec_MoeReview_20260712&amp;theme=moebooru&amp;padding=6&amp;offset=0&amp;align=center&amp;scale=1&amp;pixelated=1&amp;darkmode=auto" />
 </p>
 
-> 这不是又一个“聊天窗口套壳”。MoeReview 更像一台学习机甲的驾驶舱：Agent 负责推理和教学，Hub 负责稳定连接，Web UI 负责沉淀、做题、回看和交互。
+> 这不是又一个"聊天窗口套壳"。MoeReview 更像一台学习机甲的驾驶舱:Agent 负责推理和教学(可以借力 MCP filesystem 读你的真实项目代码),Hub 负责稳定连接,Web UI 负责沉淀、做题、回看和交互。问题驱动,不是体系驱动——Agent 不该一次性铺开大体系,而该基于你实战中遇到的具体问题做精准讲解 + 验证。
 
 <a id="产品预览"></a>
 ## ✦ 产品预览
@@ -87,16 +87,23 @@
 |---|---|---|---|---|
 | 借力你已有的 Agent | ×(自有模型) | ×(无 Agent) | 部分 | ✓(MCP 复用 Claude/Cursor) |
 | Agent 主动出题/批改 | × | × | 部分 | ✓ |
+| Agent 读你的真实项目代码 | × | × | × | ✓(借力 MCP filesystem) |
 | 学习内容沉淀成稳定 UI | 部分(笔记) | ×(卡片) | ✓(但需手写) | ✓(Agent 自动生成) |
+| Agent 接得上你上次学到哪 | × | × | 部分 | ✓(通过 get_pages 读取完整历史 page) |
 | 本地优先 | × | ✓ | ✓ | ✓ |
 | 上手门槛 | 零(上传即用) | 中(卡片设计) | 高(配置插件) | 中(需 MCP 客户端) |
 
-**MoeReview 的位置**:你已经用 MCP 客户端,想要 Agent 生成的学习内容沉淀成稳定 UI,而不是散在聊天里。
+**MoeReview 的位置**:你已经用 MCP 客户端,想要 Agent 基于你的真实项目代码做讲解 + 出题,沉淀成稳定 UI,而不是散在聊天里。
+
+<a id="示例场景"></a>
+## ✦ 示例场景
+
+[基于若依 Mapper 的实战概念巩固](./docs/scenarios/ruoyi-mapper-concept.md) — 你在写若依仓储模块,让 Agent 读你真实项目里的 `SysDeptMapper.java`,基于真实代码讲解 + 出题验证 + 沉淀可回看 page。第二天 Agent 通过 `get_pages` 接得上你上次学到哪。
 
 <a id="它解决什么问题"></a>
 ## ✦ 它解决什么问题
 
-如果你正在准备系统设计面试、读 React Fiber 源码、上手新框架——
+如果你正在写若依仓储模块、读 React Fiber 源码、上手新框架——
 你大概率会用 Claude / Cursor 问问题、要讲解、做题验证。
 
 但所有内容都在聊天记录里:
@@ -104,10 +111,10 @@
 - 关掉对话窗口,讲解没了
 - 错题没法回看
 - 进度没法追踪
-- 复习计划散在多个对话里
+- Agent 接不上你上次学到哪
 
 MoeReview 让 Agent 把讲解、题目、批改、错题沉淀到一个稳定的浏览器工作台。
-Agent 负责推理,浏览器负责记忆。重启 Agent 不丢学习状态。
+Agent 负责推理 + 读你的代码,浏览器负责记忆。重启 Agent 不丢学习状态。
 
 > 不要让 Agent 的生命周期绑架学习界面的稳定性。
 
@@ -115,8 +122,9 @@ Agent 负责推理,浏览器负责记忆。重启 Agent 不丢学习状态。
 ## ✦ 功能亮点
 
 - 常驻 `MoeReview Hub`,Web 页面不依赖 Agent 启动(重启 Claude 不丢页面)
+- 借力 Agent 已有能力:让 Agent 通过 MCP filesystem 读你的真实项目代码,讲解基于真实代码不是泛泛而谈
+- 会话级历史:Agent 通过 `get_pages` 读取以往讲解完整内容,真正接得上你上次学到哪
 - 临时 `MCP Agent Adapter`,只转发工具调用(零状态、可重启)
-- 会话级历史:学习分页、收藏、错题、问答历史、活动日志
 - 代码沙箱:Python(Pyodide WASM)+ C/Java 子进程(适合算法题验证)
 - 测验闭环:出题 → 答题 → 批改 → 结果页 → 错题沉淀
 - 右侧 `Guidance Panel` 展示临时状态、短建议和下一步,不用切回 Agent 聊天
