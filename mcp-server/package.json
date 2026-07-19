@@ -1,7 +1,7 @@
 {
-  "name": "examforge-mcp-server",
+  "name": "moereview-mcp-server",
   "version": "0.1.0",
-  "description": "ExamForge MCP Server - lets any MCP-capable Agent render review content, generate quizzes, and collect answers in the user's browser.",
+  "description": "MoeReview MCP Server - lets any MCP-capable Agent render review content, generate quizzes, and collect answers in the user's browser.",
   "license": "GPL-3.0-only",
   "type": "module",
   "main": "dist/index.js",
@@ -18,7 +18,7 @@
     "spike": "tsx src/spike-test.ts"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20.19"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.2.0",
