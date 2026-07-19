@@ -1,5 +1,5 @@
 // desktop/src/main/index.ts
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, Menu } from "electron";
 import { join } from "node:path";
 import { startHubBridge, stopHubBridge, isHubRunning } from "./hub-bridge";
 import { setupSingleInstance } from "./single-instance";
@@ -16,12 +16,20 @@ app.whenReady().then(async () => {
     return;
   }
 
+  // 去掉 Electron 默认菜单栏(File/Edit/View/Window/Help),桌面端不需要
+  Menu.setApplicationMenu(null);
+
   registerConfigIpc();
 
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
+    minWidth: 960,
+    minHeight: 640,
     show: false,
+    backgroundColor: "#f6f8fb",
+    title: "MoeReview",
+    autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, "../preload/index.mjs"),
       contextIsolation: true,

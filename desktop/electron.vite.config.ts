@@ -29,6 +29,8 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(__dirname, "src/renderer"),
+    // 复用 web/public 下的静态资源(主题预览图、favicon 等),build 时会复制到 out/renderer/
+    publicDir: resolve(webRoot, "public"),
     resolve: {
       alias: {
         "@": webSrc,

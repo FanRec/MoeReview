@@ -154,7 +154,7 @@ export function ThemeSettingsDrawer({ open, onClose }: ThemeSettingsDrawerProps)
                     key={theme.id}
                   >
                     <span className="theme-preset-preview" aria-hidden="true">
-                      <img src={`/theme-previews/${theme.id}.png`} alt="" loading="lazy" />
+                      <img src={`${import.meta.env.BASE_URL}theme-previews/${theme.id}.png`} alt="" loading="lazy" />
                     </span>
                     <span><strong>{theme.name}</strong><small>{theme.description}</small></span>
                     {activeThemeId === theme.id ? <Check size={16} /> : null}
