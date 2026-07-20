@@ -270,34 +270,38 @@
  * 简约 + 实用 + 萌:圆润按钮、柔和 hover、小爪印 logo
  * ============================================================ */
 .mr-desktop-shell {
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  width: 100vw;
   height: 100vh;
   overflow: hidden;
 }
 
+/* 内容区:absolute 定位到 TitleBar 下方(避开 36px 标题栏)。
+ * transform 使本元素成为后代 position:fixed 的包含块,这样 web 端所有 fixed 元素
+ * (workspace-nav/drawer/scrim/toast)都相对 main(TitleBar 下方区域)定位,
+ * 不会盖到 TitleBar 上,也不会出现"fixed 相对视口导致偏移 36px"的问题。
+ */
 .mr-desktop-main {
-  flex: 1;
-  position: relative;
+  position: absolute;
+  top: 36px;
+  left: 0;
+  right: 0;
+  bottom: 0;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  transform: translateZ(0);
 }
 
-/* 覆盖 web 端的 100vh / 100dvh:视口含 TitleBar 36px,减去后正好是内容区高度。
- * 不用 transform 包含块技巧(会让 InputBar 的 absolute 定位上下文变化,导致偏下被截断;
- * 也会让 fixed drawer 相对 main 而非视口,关闭后留空白)。
- * 让 fixed 元素继续相对视口(会盖到 TitleBar 上方 36px,但只在 modal/scrim 显示时,
- * 用户本来就不操作 TitleBar,可接受)。
- * .app 高度对了,.app-main grid 的 1fr 行就能算出值,InputBar 位置就对了。
+/* 覆盖 web 端的 100dvh:视口含 TitleBar,100dvh 会超出 main 36px。
+ * main 已是 fixed 后代的包含块,但 .app 的 height:100dvh 仍相对视口,
+ * 改为 100% 相对 main(.app 是 main 的直接子元素,撑满 main)。
  */
 .app {
-  height: calc(100vh - 36px) !important;
+  height: 100% !important;
 }
 
-/* 侧边导航用 100dvh,同样减去 TitleBar 高度 */
+/* 侧边导航用 100dvh,同样改为 100% 相对 context-rail 的父级(workspace-nav,已撑满 main) */
 .context-rail {
-  height: calc(100dvh - 36px) !important;
+  height: 100% !important;
 }
 
 .mr-titlebar {
