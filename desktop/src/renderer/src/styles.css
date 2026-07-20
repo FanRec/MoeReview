@@ -282,11 +282,32 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  /* 关键:transform 不为 none 时,本元素成为后代 position:fixed 的包含块。
+   * 这样 web 端所有 fixed 元素(toast/modal/drawer/scrim)相对 main 定位,
+   * 而非整个窗口视口,避免盖到 TitleBar 上或位置偏移。
+   */
+  transform: translateZ(0);
 }
 
 .mr-desktop-main > * {
   flex: 1;
   min-height: 0;
+}
+
+/* 覆盖 web 端的 100vh / 100dvh:视口含 TitleBar 36px,直接用 100vh 会超出 main。
+ * 改用 100% 相对父级,高度链:shell(100vh) → main(flex:1) → #root(100%) → .app(100%)。
+ */
+#root {
+  height: 100% !important;
+}
+
+.app {
+  height: 100% !important;
+}
+
+/* 侧边导航用了 100dvh,同样覆盖 */
+.context-rail {
+  height: 100% !important;
 }
 
 .mr-titlebar {
