@@ -45,7 +45,7 @@ export function TitleBar(): JSX.Element {
           onClick={() => void handleMinimize()}
         >
           {/* 最小化:横线 */}
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+          <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
             <rect x="2" y="5.5" width="8" height="1" rx="0.5" fill="currentColor" />
           </svg>
         </button>
@@ -57,13 +57,13 @@ export function TitleBar(): JSX.Element {
         >
           {maximized ? (
             /* 还原:两层方块 */
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
               <rect x="3.5" y="2" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1" fill="none" />
               <rect x="2" y="3.5" width="6" height="6" rx="1" fill="currentColor" />
             </svg>
           ) : (
             /* 最大化:单方块 */
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
               <rect x="2" y="2" width="8" height="8" rx="1" stroke="currentColor" strokeWidth="1" fill="none" />
             </svg>
           )}
@@ -75,7 +75,7 @@ export function TitleBar(): JSX.Element {
           onClick={() => void handleClose()}
         >
           {/* 关闭:X */}
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+          <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
             <path d="M3 3L9 9M9 3L3 9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
           </svg>
         </button>

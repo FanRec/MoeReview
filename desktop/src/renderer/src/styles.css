@@ -282,7 +282,7 @@
 /* 内容区:absolute 定位到 TitleBar 下方 + transform 成为 fixed 包含块 */
 .mr-desktop-main {
   position: absolute;
-  top: 36px;
+  top: 28px;
   left: 0;
   right: 0;
   bottom: 0;
@@ -290,21 +290,21 @@
   transform: translateZ(0);
 }
 
-/* 覆盖 web 端的视口高度变量:减去 TitleBar 36px
+/* 覆盖 web 端的视口高度变量:减去 TitleBar 28px
  * 这样 .app / .context-rail / .qa-drawer / .library-panel 等所有用
  * var(--mr-viewport-height) 的元素都自动拿到正确高度。
  */
 :root {
-  --mr-viewport-height: calc(100dvh - 36px);
+  --mr-viewport-height: calc(100dvh - 28px);
 }
 
-/* ---------- 自定义标题栏 ---------- */
+/* ---------- 自定义标题栏(细版 28px) ---------- */
 .mr-titlebar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 36px;
-  padding: 0 8px 0 14px;
+  height: 28px;
+  padding: 0 4px 0 10px;
   background: #f6f8fb;
   border-bottom: 1px solid #e5e7eb;
   -webkit-app-region: drag;
@@ -315,19 +315,19 @@
 .mr-titlebar-title {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: 6px;
+  font-size: 12px;
   color: #57606a;
   font-weight: 500;
 }
 
 .mr-titlebar-logo {
-  font-size: 16px;
+  font-size: 13px;
   line-height: 1;
 }
 
 .mr-titlebar-name {
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
 }
 
 .mr-titlebar-controls {
@@ -338,12 +338,12 @@
 }
 
 .mr-titlebar-btn {
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   border: none;
   background: transparent;
   color: #57606a;
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   display: flex;
   align-items: center;
