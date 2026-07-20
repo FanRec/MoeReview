@@ -42,13 +42,13 @@ describe("detectAgents", () => {
     await fs.rm(testBaseDir, { recursive: true, force: true });
   });
 
-  it("returns all three agents with installed=false when no config exists", async () => {
+  it("returns all five agents with installed=false when no config exists", async () => {
     const { detectAgents } = await import("../mcp/detector");
     const agents = detectAgents();
-    expect(agents).toHaveLength(3);
+    expect(agents).toHaveLength(5);
 
     const ids = agents.map((a) => a.id).sort();
-    expect(ids).toEqual(["claude-cli", "claude-desktop", "codex"].sort());
+    expect(ids).toEqual(["claude-cli", "claude-desktop", "codex", "cursor", "trae"].sort());
 
     for (const a of agents) {
       expect(a.installed).toBe(false);
@@ -104,6 +104,32 @@ describe("detectAgents", () => {
     expect(codex!.configPath.endsWith("config.toml")).toBe(true);
   });
 
+  it("detects Cursor as installed when ~/.cursor/mcp.json exists", async () => {
+    await fs.mkdir(join(state.home, ".cursor"), { recursive: true });
+    await fs.writeFile(join(state.home, ".cursor", "mcp.json"), "{}", "utf-8");
+    vi.resetModules();
+    const { detectAgents } = await import("../mcp/detector");
+    const agents = detectAgents();
+    const cursor = agents.find((a) => a.id === "cursor");
+    expect(cursor!.installed).toBe(true);
+    expect(cursor!.kind).toBe("cursor");
+    expect(cursor!.name).toBe("Cursor");
+    expect(cursor!.configPath.endsWith("mcp.json")).toBe(true);
+  });
+
+  it("detects Trae as installed when ~/.trae/mcp.json exists", async () => {
+    await fs.mkdir(join(state.home, ".trae"), { recursive: true });
+    await fs.writeFile(join(state.home, ".trae", "mcp.json"), "{}", "utf-8");
+    vi.resetModules();
+    const { detectAgents } = await import("../mcp/detector");
+    const agents = detectAgents();
+    const trae = agents.find((a) => a.id === "trae");
+    expect(trae!.installed).toBe(true);
+    expect(trae!.kind).toBe("trae");
+    expect(trae!.name).toBe("Trae");
+    expect(trae!.configPath.endsWith("mcp.json")).toBe(true);
+  });
+
   it("getAgentConfigPath returns path for known id and null for unknown", async () => {
     const { getAgentConfigPath } = await import("../mcp/detector");
     const desktop = getAgentConfigPath("claude-desktop");
@@ -117,6 +143,14 @@ describe("detectAgents", () => {
     const codex = getAgentConfigPath("codex");
     expect(codex).not.toBeNull();
     expect(codex!.endsWith("config.toml")).toBe(true);
+
+    const cursor = getAgentConfigPath("cursor");
+    expect(cursor).not.toBeNull();
+    expect(cursor!.endsWith("mcp.json")).toBe(true);
+
+    const trae = getAgentConfigPath("trae");
+    expect(trae).not.toBeNull();
+    expect(trae!.endsWith("mcp.json")).toBe(true);
 
     expect(getAgentConfigPath("unknown")).toBeNull();
   });

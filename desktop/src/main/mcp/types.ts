@@ -1,5 +1,5 @@
 // desktop/src/main/mcp/types.ts
-export type AgentKind = "claude-desktop" | "claude-cli" | "codex";
+export type AgentKind = "claude-desktop" | "claude-cli" | "codex" | "cursor" | "trae";
 
 export interface DetectedAgent {
   id: string;

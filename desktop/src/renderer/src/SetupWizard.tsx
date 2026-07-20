@@ -1,12 +1,12 @@
 // desktop/src/renderer/src/SetupWizard.tsx
 /**
  * 多客户端配置向导:detect → select → writing → done
- * 检测 Claude Desktop / Claude CLI / Codex 三个客户端,让用户勾选要配哪个,
- * 然后批量写入所有勾选的客户端配置。
+ * 检测 Claude Desktop / Claude CLI / Codex / Cursor / Trae 五个客户端,
+ * 让用户勾选要配哪个,然后批量写入所有勾选的客户端配置。
  */
 import { useEffect, useState } from "react";
 
-type AgentKind = "claude-desktop" | "claude-cli" | "codex";
+type AgentKind = "claude-desktop" | "claude-cli" | "codex" | "cursor" | "trae";
 
 interface DetectedAgent {
   id: string;

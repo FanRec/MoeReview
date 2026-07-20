@@ -11,6 +11,8 @@ import {
 import { writeClaudeMcpConfig, readClaudeConfig } from "../mcp/claude";
 import { writeClaudeCliMcpConfig, readClaudeCliConfig } from "../mcp/claude-cli";
 import { writeCodexMcpConfig, readCodexConfig } from "../mcp/codex";
+import { writeCursorMcpConfig, readCursorConfig } from "../mcp/cursor";
+import { writeTraeMcpConfig, readTraeConfig } from "../mcp/trae";
 import { resolveMcpAdapterPath, resolveBundledNodePath } from "../paths";
 import { getHubUrl } from "../hub-bridge";
 import type { WriteResult } from "../mcp/types";
@@ -43,6 +45,10 @@ export function registerConfigIpc(): void {
           return writeClaudeCliMcpConfig(configPath, adapterPath, hubUrl, nodePath);
         case "codex":
           return writeCodexMcpConfig(configPath, adapterPath, hubUrl, nodePath);
+        case "cursor":
+          return writeCursorMcpConfig(configPath, adapterPath, hubUrl, nodePath);
+        case "trae":
+          return writeTraeMcpConfig(configPath, adapterPath, hubUrl, nodePath);
         default:
           return { ok: false, error: `不支持的 agentId: ${agentId}` };
       }
@@ -79,6 +85,10 @@ export function registerConfigIpc(): void {
         return readClaudeCliConfig(configPath);
       case "codex":
         return readCodexConfig(configPath);
+      case "cursor":
+        return readCursorConfig(configPath);
+      case "trae":
+        return readTraeConfig(configPath);
       default:
         return null;
     }

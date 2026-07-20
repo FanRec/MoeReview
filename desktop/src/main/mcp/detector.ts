@@ -26,6 +26,14 @@ export function getCodexConfigPath(): string {
   return join(homedir(), ".codex", "config.toml");
 }
 
+export function getCursorConfigPath(): string {
+  return join(homedir(), ".cursor", "mcp.json");
+}
+
+export function getTraeConfigPath(): string {
+  return join(homedir(), ".trae", "mcp.json");
+}
+
 const AGENT_REGISTRY: ReadonlyArray<{
   id: string;
   kind: AgentKind;
@@ -49,6 +57,18 @@ const AGENT_REGISTRY: ReadonlyArray<{
     kind: "codex",
     name: "Codex (Desktop + CLI)",
     getPath: getCodexConfigPath,
+  },
+  {
+    id: "cursor",
+    kind: "cursor",
+    name: "Cursor",
+    getPath: getCursorConfigPath,
+  },
+  {
+    id: "trae",
+    kind: "trae",
+    name: "Trae",
+    getPath: getTraeConfigPath,
   },
 ];
 
