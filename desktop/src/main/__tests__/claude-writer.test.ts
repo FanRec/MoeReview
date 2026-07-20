@@ -87,4 +87,18 @@ describe("writeClaudeMcpConfig", () => {
       "http://127.0.0.1:54321",
     );
   });
+
+  it("uses custom nodePath as command when provided", async () => {
+    const { writeClaudeMcpConfig } = await import("../mcp/claude");
+    const result = await writeClaudeMcpConfig(
+      testConfigPath,
+      "/fake/adapter.js",
+      undefined,
+      "C:/bundled/node.exe",
+    );
+    expect(result.ok).toBe(true);
+    const content = JSON.parse(await fs.readFile(testConfigPath, "utf-8"));
+    expect(content.mcpServers.moereview.command).toBe("C:/bundled/node.exe");
+    expect(content.mcpServers.moereview.args).toEqual(["/fake/adapter.js"]);
+  });
 });

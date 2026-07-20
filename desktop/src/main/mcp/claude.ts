@@ -7,6 +7,7 @@ export async function writeClaudeMcpConfig(
   configPath: string,
   adapterPath: string,
   hubUrl?: string,
+  nodePath: string = "node",
 ): Promise<WriteResult> {
   let backupPath: string | undefined;
   try {
@@ -20,7 +21,7 @@ export async function writeClaudeMcpConfig(
 
     config.mcpServers = config.mcpServers ?? {};
     config.mcpServers.moereview = {
-      command: "node",
+      command: nodePath,
       args: [adapterPath],
       ...(hubUrl ? { env: { MOEREVIEW_HUB_URL: hubUrl } } : {}),
     };

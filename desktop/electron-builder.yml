@@ -11,8 +11,20 @@ files:
   - "!**/.vscode/*"
   - "!**/*.map"
 extraResources:
+  # MCP adapter(esbuild bundle 后的单文件,含所有依赖,无需 node_modules)
+  # 优先于 dist/ 使用,避免打包后找不到 @modelcontextprotocol/sdk 等依赖
+  - from: ../mcp-server/dist-bundle
+    to: mcp-server/dist-bundle
+    filter: ["**/*"]
+  # Hub 编译产物(Electron 主进程 import 用,主进程能解析 mcp-server/node_modules)
   - from: ../mcp-server/dist
     to: mcp-server/dist
+    filter: ["**/*"]
+  # 打包 Node.js 运行时,让用户机器无需装 Node.js
+  # 把 node.exe(Windows)/ node(macOS/Linux)放到 desktop/build/node/ 即可
+  # 若该目录不存在或为空,打包后 resolveBundledNodePath() 会 fallback 到系统 PATH 的 "node"
+  - from: build/node
+    to: node
     filter: ["**/*"]
   # 托盘图标(开发态与打包后路径都通过 process.resourcesPath 解析)
   - from: build/tray-icon.png

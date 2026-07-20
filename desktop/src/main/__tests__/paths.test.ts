@@ -41,4 +41,19 @@ describe("paths", () => {
     const result = resolveMcpAdapterPath();
     expect(result.replace(/\\/g, "/").endsWith("mcp-server/dist/index.js")).toBe(true);
   });
+
+  it("resolveBundledNodePath returns 'node' in dev mode", async () => {
+    const { resolveBundledNodePath } = await import("../paths");
+    expect(resolveBundledNodePath()).toBe("node");
+  });
+
+  it("resolveBundledNodePath returns 'node' in packaged mode when bundled missing", async () => {
+    electronState.app.isPackaged = true;
+    process.resourcesPath = "/fake/resources";
+    vi.resetModules();
+    const { resolveBundledNodePath } = await import("../paths");
+    // /fake/resources/node/node.exe 不存在 → fallback "node"
+    expect(resolveBundledNodePath()).toBe("node");
+    delete process.resourcesPath;
+  });
 });

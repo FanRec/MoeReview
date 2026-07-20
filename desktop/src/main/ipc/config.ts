@@ -11,7 +11,7 @@ import {
 import { writeClaudeMcpConfig, readClaudeConfig } from "../mcp/claude";
 import { writeClaudeCliMcpConfig, readClaudeCliConfig } from "../mcp/claude-cli";
 import { writeCodexMcpConfig, readCodexConfig } from "../mcp/codex";
-import { resolveMcpAdapterPath } from "../paths";
+import { resolveMcpAdapterPath, resolveBundledNodePath } from "../paths";
 import { getHubUrl } from "../hub-bridge";
 import type { WriteResult } from "../mcp/types";
 
@@ -23,6 +23,7 @@ export function registerConfigIpc(): void {
     "config:writeAgent",
     async (_evt, agentId: string): Promise<WriteResult> => {
       const adapterPath = resolveMcpAdapterPath();
+      const nodePath = resolveBundledNodePath();
       let hubUrl: string | undefined;
       try {
         hubUrl = getHubUrl();
@@ -37,11 +38,11 @@ export function registerConfigIpc(): void {
 
       switch (agentId) {
         case "claude-desktop":
-          return writeClaudeMcpConfig(configPath, adapterPath, hubUrl);
+          return writeClaudeMcpConfig(configPath, adapterPath, hubUrl, nodePath);
         case "claude-cli":
-          return writeClaudeCliMcpConfig(configPath, adapterPath, hubUrl);
+          return writeClaudeCliMcpConfig(configPath, adapterPath, hubUrl, nodePath);
         case "codex":
-          return writeCodexMcpConfig(configPath, adapterPath, hubUrl);
+          return writeCodexMcpConfig(configPath, adapterPath, hubUrl, nodePath);
         default:
           return { ok: false, error: `不支持的 agentId: ${agentId}` };
       }
@@ -51,16 +52,18 @@ export function registerConfigIpc(): void {
   // 向后兼容:旧前端用 config:writeClaude(只写 Claude Desktop)
   ipcMain.handle("config:writeClaude", async () => {
     const adapterPath = resolveMcpAdapterPath();
+    const nodePath = resolveBundledNodePath();
     let hubUrl: string | undefined;
     try {
       hubUrl = getHubUrl();
     } catch {
       hubUrl = undefined;
     }
-    return writeClaudeMcpConfig(getClaudeConfigPath(), adapterPath, hubUrl);
+    return writeClaudeMcpConfig(getClaudeConfigPath(), adapterPath, hubUrl, nodePath);
   });
 
   ipcMain.handle("config:getAdapterPath", () => resolveMcpAdapterPath());
+  ipcMain.handle("config:getNodePath", () => resolveBundledNodePath());
 
   ipcMain.handle("config:readClaude", async () => {
     return readClaudeConfig(getClaudeConfigPath());

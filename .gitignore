@@ -4,6 +4,7 @@ node_modules/
 # Build outputs
 dist/
 dist-ssr/
+dist-bundle/
 .vite/
 *.tsbuildinfo
 coverage/

@@ -3,3 +3,7 @@ out/
 release/
 *.log
 .DS_Store
+
+# 打包用的 Node.js 运行时二进制(~87MB,不入 git)
+# 开发者需手动复制系统 node.exe 到此目录:Copy-Item (Get-Command node).Source build/node/node.exe
+build/node/

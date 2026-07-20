@@ -109,6 +109,22 @@ describe("writeCodexMcpConfig", () => {
     );
   });
 
+  it("uses custom nodePath as command when provided", async () => {
+    const { configPath } = await fresh();
+    const { writeCodexMcpConfig } = await import("../mcp/codex");
+    const result = await writeCodexMcpConfig(
+      configPath,
+      "/fake/adapter.js",
+      undefined,
+      "C:/bundled/node.exe",
+    );
+    expect(result.ok).toBe(true);
+    const content = parseToml(await fs.readFile(configPath, "utf-8")) as unknown as {
+      mcp_servers: { moereview: { command: string } };
+    };
+    expect(content.mcp_servers.moereview.command).toBe("C:/bundled/node.exe");
+  });
+
   it("readCodexConfig returns null when missing", async () => {
     const { configPath } = await fresh();
     const { readCodexConfig } = await import("../mcp/codex");

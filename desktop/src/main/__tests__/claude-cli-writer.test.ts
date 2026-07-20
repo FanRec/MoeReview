@@ -90,6 +90,20 @@ describe("writeClaudeCliMcpConfig", () => {
     );
   });
 
+  it("uses custom nodePath as command when provided", async () => {
+    const { configPath } = await fresh();
+    const { writeClaudeCliMcpConfig } = await import("../mcp/claude-cli");
+    const result = await writeClaudeCliMcpConfig(
+      configPath,
+      "/fake/adapter.js",
+      undefined,
+      "C:/bundled/node.exe",
+    );
+    expect(result.ok).toBe(true);
+    const content = JSON.parse(await fs.readFile(configPath, "utf-8"));
+    expect(content.mcpServers.moereview.command).toBe("C:/bundled/node.exe");
+  });
+
   it("readClaudeCliConfig returns null when missing", async () => {
     const { configPath } = await fresh();
     const { readClaudeCliConfig } = await import("../mcp/claude-cli");
