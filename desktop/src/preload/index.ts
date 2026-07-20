@@ -16,15 +16,6 @@ export interface WriteResult {
   backupPath?: string;
 }
 
-export interface WindowControls {
-  minimize: () => Promise<void>;
-  toggleMaximize: () => Promise<boolean>;
-  isMaximized: () => Promise<boolean>;
-  close: () => Promise<void>;
-  /** 最大化状态变化通知(主进程 → renderer) */
-  onMaximizeChange: (cb: (isMaximized: boolean) => void) => () => void;
-}
-
 const api = {
   getHubUrl: (): Promise<string> => ipcRenderer.invoke("hub:getUrl"),
   isFirstLaunch: (): Promise<boolean> => ipcRenderer.invoke("app:isFirstLaunch"),
@@ -45,18 +36,6 @@ const api = {
     readAgentConfig: (agentId: string): Promise<unknown | null> =>
       ipcRenderer.invoke("config:readAgent", agentId),
   },
-  windowControls: {
-    minimize: (): Promise<void> => ipcRenderer.invoke("window:minimize"),
-    toggleMaximize: (): Promise<boolean> =>
-      ipcRenderer.invoke("window:toggleMaximize"),
-    isMaximized: (): Promise<boolean> => ipcRenderer.invoke("window:isMaximized"),
-    close: (): Promise<void> => ipcRenderer.invoke("window:close"),
-    onMaximizeChange: (cb: (isMaximized: boolean) => void): (() => void) => {
-      const listener = (_e: unknown, isMaximized: boolean): void => cb(isMaximized);
-      ipcRenderer.on("window:maximizeChange", listener);
-      return () => ipcRenderer.removeListener("window:maximizeChange", listener);
-    },
-  } satisfies WindowControls,
 };
 
 contextBridge.exposeInMainWorld("moereviewDesktop", api);

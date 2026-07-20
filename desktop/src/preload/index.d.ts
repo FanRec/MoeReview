@@ -16,14 +16,6 @@ export interface WriteResult {
   backupPath?: string;
 }
 
-export interface WindowControls {
-  minimize: () => Promise<void>;
-  toggleMaximize: () => Promise<boolean>;
-  isMaximized: () => Promise<boolean>;
-  close: () => Promise<void>;
-  onMaximizeChange: (cb: (isMaximized: boolean) => void) => () => void;
-}
-
 export interface MoereviewDesktopAPI {
   getHubUrl(): Promise<string>;
   isFirstLaunch(): Promise<boolean>;
@@ -36,7 +28,6 @@ export interface MoereviewDesktopAPI {
     readClaudeConfig(): Promise<unknown | null>;
     readAgentConfig(agentId: string): Promise<unknown | null>;
   };
-  windowControls: WindowControls;
 }
 
 declare global {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { Quote, RotateCcw, Star } from "lucide-react";
+import { Quote, RotateCcw, Settings2, Star } from "lucide-react";
 import { toast } from "sonner";
 import { useExamForgeStore } from "../store";
 import { useWorkspaceStore } from "../workspaceStore";
@@ -28,6 +28,24 @@ type QuizDeliveryNotice = {
   text: string;
 };
 
+const AUTO_ADVANCE_KEY = "moereview-quiz-auto-advance-objective";
+
+function loadAutoAdvanceSetting(): boolean {
+  try {
+    return localStorage.getItem(AUTO_ADVANCE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveAutoAdvanceSetting(enabled: boolean): void {
+  try {
+    localStorage.setItem(AUTO_ADVANCE_KEY, enabled ? "1" : "0");
+  } catch {
+    // Ignore storage failures; the in-memory setting still works for this page.
+  }
+}
+
 function gradeIsIncorrect(grade?: QuestionGrade): boolean {
   return grade?.verdict === "wrong" || grade?.verdict === "skipped" || grade?.correct === false;
 }
@@ -53,6 +71,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
   const currentSession = useExamForgeStore((s) => s.sessions.find((session) => session.id === s.currentSessionId));
   const nextQuestion = useExamForgeStore((s) => s.nextQuestion);
   const prevQuestion = useExamForgeStore((s) => s.prevQuestion);
+  const goToQuestion = useExamForgeStore((s) => s.goToQuestion);
   const setUserAnswer = useExamForgeStore((s) => s.setUserAnswer);
   const setQuizMode = useExamForgeStore((s) => s.setQuizMode);
   const setQuestionGrade = useExamForgeStore((s) => s.setQuestionGrade);
@@ -65,8 +84,11 @@ export function QuizView({ sendEvent }: QuizViewProps) {
 
   const [peeking, setPeeking] = useState(false);
   const [peekIds, setPeekIds] = useState<Record<string, boolean>>({});
-  const [showAllExplanations, setShowAllExplanations] = useState(false);
+  const [showOptionExplanations, setShowOptionExplanations] = useState(false);
+  const [autoAdvanceObjective, setAutoAdvanceObjective] = useState(loadAutoAdvanceSetting);
   const [deliveryNotice, setDeliveryNotice] = useState<QuizDeliveryNotice | null>(null);
+  const [jumpOpen, setJumpOpen] = useState(false);
+  const autoAdvanceTimerRef = useRef<number | null>(null);
 
   const questions = useMemo(() => quiz?.questions ?? [], [quiz?.questions]);
   const currentQ = questions[currentQuestionIndex];
@@ -78,9 +100,20 @@ export function QuizView({ sendEvent }: QuizViewProps) {
   const quizId = quiz?.id ?? currentPage?.id ?? "active-quiz";
 
   useEffect(() => {
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
     setPeeking(false);
     setDeliveryNotice(null);
+    setJumpOpen(false);
   }, [currentQuestionIndex, quiz]);
+
+  useEffect(() => {
+    return () => {
+      if (autoAdvanceTimerRef.current !== null) window.clearTimeout(autoAdvanceTimerRef.current);
+    };
+  }, []);
 
   const hasAnyAnswer = useMemo(
     () => questions.some((question) => !isBlankAnswer(userAnswers[question.id])),
@@ -185,12 +218,47 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     if (currentQuestionIndex > 0) prevQuestion();
   };
 
+  const jumpToQuestion = (index: number) => {
+    goToQuestion(index);
+    setJumpOpen(false);
+  };
+
+  const questionJumpClassName = (question: QuizQuestion, index: number): string => {
+    const grade = questionGrades[question.id];
+    const answered = !isBlankAnswer(userAnswers[question.id]);
+    const classes = ["quiz-jump-item"];
+    if (index === currentQuestionIndex) classes.push("current");
+    if (grade?.verdict === "correct" || grade?.correct === true) classes.push("correct");
+    else if (gradeIsIncorrect(grade)) classes.push("wrong");
+    else if (grade || answered) classes.push("answered");
+    return classes.join(" ");
+  };
+
+  const questionJumpLabel = (question: QuizQuestion): string => {
+    const grade = questionGrades[question.id];
+    if (grade?.verdict === "correct" || grade?.correct === true) return "正确";
+    if (grade?.verdict === "skipped" || grade?.status === "skipped") return "不会";
+    if (gradeIsIncorrect(grade)) return "错误";
+    if (grade || !isBlankAnswer(userAnswers[question.id])) return "已答";
+    return "未答";
+  };
+
+  const scheduleAutoAdvanceAfterGrade = useCallback(() => {
+    if (!autoAdvanceObjective) return;
+    if (autoAdvanceTimerRef.current !== null) window.clearTimeout(autoAdvanceTimerRef.current);
+    autoAdvanceTimerRef.current = window.setTimeout(() => {
+      autoAdvanceTimerRef.current = null;
+      if (isLast) {
+        finishAll();
+        return;
+      }
+      setDeliveryNotice({ tone: "saved", text: "已自动进入下一题。" });
+      nextQuestion();
+    }, 1200);
+  }, [autoAdvanceObjective, finishAll, isLast, nextQuestion]);
+
   const submitCurrent = useCallback(() => {
     if (!currentQ) return;
-    if (currentGrade?.status === "graded" || currentGrade?.status === "skipped") {
-      goToNext();
-      return;
-    }
 
     const userAnswer = userAnswers[currentQ.id];
     if (isBlankAnswer(userAnswer)) {
@@ -222,8 +290,9 @@ export function QuizView({ sendEvent }: QuizViewProps) {
       });
       setDeliveryNotice({
         tone: "saved",
-        text: isLast ? "本题已判定。点击完成后会把整套答案提交给 Agent。" : "本题已判定并保存，可以继续下一题。",
+        text: isLast ? "本题已判定。点击完成后会把整套答案提交给 Agent。" : "本题已判定并保存。",
       });
+      scheduleAutoAdvanceAfterGrade();
       return;
     }
 
@@ -241,8 +310,9 @@ export function QuizView({ sendEvent }: QuizViewProps) {
       });
       setDeliveryNotice({
         tone: "saved",
-        text: isLast ? "本题已判定。点击完成后会把整套答案提交给 Agent。" : "本题已判定并保存，可以继续下一题。",
+        text: isLast ? "本题已判定。点击完成后会把整套答案提交给 Agent。" : "本题已判定并保存。",
       });
+      scheduleAutoAdvanceAfterGrade();
       return;
     }
 
@@ -254,7 +324,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
       gradedAt: Date.now(),
     });
     goToNext();
-  }, [currentGrade?.status, currentQ, goToNext, isLast, saveGrade, setQuestionGrade, userAnswers]);
+  }, [currentQ, goToNext, isLast, saveGrade, scheduleAutoAdvanceAfterGrade, setQuestionGrade, userAnswers]);
 
   const peekAnswer = useCallback(() => {
     setPeeking((value) => !value);
@@ -299,6 +369,14 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     setDeliveryNotice({ tone: "saved", text: "整组练习已重置，可以重新开始。" });
   };
 
+  const toggleAutoAdvance = () => {
+    setAutoAdvanceObjective((enabled) => {
+      const next = !enabled;
+      saveAutoAdvanceSetting(next);
+      return next;
+    });
+  };
+
   const isFavorited = (id: string) => favorites.some((favorite) => favorite.id === id);
 
   const toggleFavoriteQuestion = (q: QuizQuestion) => {
@@ -339,6 +417,12 @@ export function QuizView({ sendEvent }: QuizViewProps) {
 
   const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => {});
   onKeyRef.current = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && jumpOpen) {
+      event.preventDefault();
+      setJumpOpen(false);
+      return;
+    }
+
     if (!quiz || quiz.mode === "batch") return;
 
     const target = event.target as HTMLElement | null;
@@ -365,7 +449,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
       return;
     }
 
-    if (currentQ?.type === "choice") {
+    if (currentQ?.type === "choice" && !currentGrade) {
       const options = normalizeChoiceOptions(currentQ.options);
       const digit = Number(event.key);
       if (!Number.isNaN(digit) && digit >= 1 && digit <= options.length) {
@@ -387,7 +471,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     if (event.key === "Enter" && event.shiftKey) {
       event.preventDefault();
       peekAnswer();
-    } else if (event.key === "Enter") {
+    } else if (event.key === "Enter" && !currentGrade) {
       event.preventDefault();
       submitCurrent();
     } else if (event.key === "ArrowRight" || event.key === "ArrowDown") {
@@ -405,19 +489,6 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
-  useEffect(() => {
-    if (!currentGrade || currentGrade.status !== "graded" || currentQ?.type === "short_answer" || currentQ?.type === "code") return;
-    const timer = window.setTimeout(() => {
-      if (isLast) {
-        finishAll();
-      } else {
-        setDeliveryNotice({ tone: "saved", text: "本题答案已保存，完成全部题目后会统一提交给 Agent。" });
-        nextQuestion();
-      }
-    }, 2000);
-    return () => window.clearTimeout(timer);
-  }, [currentGrade, currentQ?.type, finishAll, isLast, nextQuestion]);
-
   if (!quiz || questions.length === 0 || !currentQ) return null;
 
   const renderQuestionBody = (q: QuizQuestion, disabled: boolean) => {
@@ -431,7 +502,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
             selectedValue={userAnswer}
             correctAnswer={grade?.correctAnswer ?? q.answer}
             showResult={Boolean(grade && grade.status !== "answered")}
-            showExplanations={showAllExplanations || Boolean(grade && grade.status !== "answered") || peeking || Boolean(peekIds[q.id])}
+            showExplanations={showOptionExplanations || peeking || Boolean(peekIds[q.id])}
             onSelect={(optionId) => setUserAnswer(q.id, optionId)}
             disabled={disabled}
           />
@@ -482,7 +553,7 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     );
   };
 
-  const renderAttemptHistory = (attempts: QuestionAttempt[]) => {
+  const renderAttemptHistory = (q: QuizQuestion, attempts: QuestionAttempt[]) => {
     if (attempts.length === 0) return null;
     const visibleAttempts = attempts.slice(-5);
     return (
@@ -492,7 +563,8 @@ export function QuizView({ sendEvent }: QuizViewProps) {
           {visibleAttempts.map((attempt, index) => (
             <li key={attempt.id}>
               <span>第 {Math.max(1, attempts.length - visibleAttempts.length + index + 1)} 次 </span>
-              <code>{gradeText(attempt.grade)}</code>
+              <code>{formatAnswer(q.type, attempt.userAnswer, q.options) || "未作答"}</code>
+              {attempt.grade && <small>{gradeText(attempt.grade)}</small>}
             </li>
           ))}
         </ol>
@@ -520,12 +592,23 @@ export function QuizView({ sendEvent }: QuizViewProps) {
           整组
         </button>
       </div>
-      <button type="button" className="quiz-toolbar-btn" onClick={retryWholeQuiz}>
-        <RotateCcw size={14} /> 重做整组
-      </button>
-      <button type="button" className="quiz-toolbar-btn" onClick={() => setShowAllExplanations((value) => !value)}>
-        {showAllExplanations ? "收起解析" : "展开解析"}
-      </button>
+      <label className="quiz-inline-toggle" title="开启后，选择题/填空题判完会自动进入下一题。关闭后会停留在当前题，方便回看。">
+        <input type="checkbox" checked={autoAdvanceObjective} onChange={toggleAutoAdvance} />
+        <span>自动下一题</span>
+      </label>
+      <details className="quiz-more">
+        <summary aria-label="更多设置">
+          <Settings2 size={15} />
+        </summary>
+        <div className="quiz-more-menu">
+          <button type="button" onClick={() => setShowOptionExplanations((value) => !value)}>
+            {showOptionExplanations ? "隐藏选项解析" : "显示选项解析"}
+          </button>
+          <button type="button" onClick={retryWholeQuiz}>
+            <RotateCcw size={14} /> 重做整组
+          </button>
+        </div>
+      </details>
     </div>
   );
 
@@ -534,11 +617,46 @@ export function QuizView({ sendEvent }: QuizViewProps) {
     return (
       <div className="quiz-view">
         {renderModeSwitch()}
+        <div className="quiz-progress quiz-progress-jump">
+          <button
+            type="button"
+            className="quiz-progress-trigger"
+            onClick={() => setJumpOpen((open) => !open)}
+            aria-expanded={jumpOpen}
+            aria-haspopup="dialog"
+          >
+            第 {currentQuestionIndex + 1} / {questions.length} 题
+          </button>
+          {jumpOpen && (
+            <div className="quiz-jump-panel" role="dialog" aria-label="快速跳题">
+              <div className="quiz-jump-grid">
+                {questions.map((question, index) => (
+                  <button
+                    type="button"
+                    key={question.id}
+                    className={questionJumpClassName(question, index)}
+                    onClick={() => jumpToQuestion(index)}
+                    title={`第 ${index + 1} 题：${questionJumpLabel(question)}`}
+                    aria-current={index === currentQuestionIndex ? "true" : undefined}
+                  >
+                    {index + 1}
+                  </button>
+                ))}
+              </div>
+              <div className="quiz-jump-legend" aria-hidden="true">
+                <span><i className="pending" />未答</span>
+                <span><i className="answered" />已答</span>
+                <span><i className="correct" />正确</span>
+                <span><i className="wrong" />错误/不会</span>
+              </div>
+            </div>
+          )}
+        </div>
         <div className="quiz-progress">
           第 {currentQuestionIndex + 1} / {questions.length} 题
         </div>
 
-        <div className="q-card" data-theme-component="quiz-card" key={currentQuestionIndex}>
+        <div className="q-card" data-theme-component="quiz-card" key={currentQ.id}>
           {renderQuestionTools(currentQ)}
           {renderQuestionBody(currentQ, disabled)}
           {currentGrade && currentGrade.status !== "answered" && (
@@ -547,32 +665,40 @@ export function QuizView({ sendEvent }: QuizViewProps) {
             </div>
           )}
           {(peeking || currentGrade?.status === "skipped") && renderAnswerReveal(currentQ, currentGrade)}
-          {renderAttemptHistory(currentAttempts)}
+          {renderAttemptHistory(currentQ, currentAttempts)}
           {deliveryNotice && (
             <div className={`q-delivery q-delivery-${deliveryNotice.tone}`} role="status" aria-live="polite">
               {deliveryNotice.text}
             </div>
           )}
 
-          <div className="q-actions">
-            <button type="button" className="q-btn q-btn-ghost" onClick={goToPrev} disabled={currentQuestionIndex === 0}>
-              上一题
-            </button>
-            <button type="button" className="q-btn q-btn-ghost" onClick={peekAnswer}>
-              {peeking ? "隐藏答案" : "查看答案"}
-            </button>
-            <button type="button" className="q-btn q-btn-warn" onClick={giveUp}>
+          <div className="q-actions q-actions-compact">
+            <div className="q-action-group q-action-nav">
+              <button type="button" className="q-btn q-btn-ghost" onClick={goToPrev} disabled={currentQuestionIndex === 0}>
+                上一题
+              </button>
+              <button type="button" className="q-btn q-btn-ghost" onClick={goToNext}>
+                {isLast ? "完成" : "下一题"}
+              </button>
+            </div>
+            <div className="q-action-group">
+              <button type="button" className="q-btn q-btn-ghost" onClick={peekAnswer}>
+                {peeking ? "隐藏答案" : "看答案"}
+              </button>
+              {currentGrade && (
+                <button type="button" className="q-btn q-btn-ghost" onClick={retryCurrentQuestion}>
+                  重做
+                </button>
+              )}
+            </div>
+            <button type="button" className="q-btn q-btn-warn q-btn-subtle-warn" onClick={giveUp}>
               我不会
             </button>
-            <button type="button" className="q-btn q-btn-ghost" onClick={retryCurrentQuestion}>
-              重做本题
-            </button>
-            <button type="button" className="q-btn q-btn-primary" onClick={submitCurrent}>
-              {disabled ? (isLast ? "完成" : "下一题") : "提交"}
-            </button>
-            <button type="button" className="q-btn q-btn-ghost" onClick={goToNext}>
-              {isLast ? "完成" : "下一题"}
-            </button>
+            {!currentGrade && (
+              <button type="button" className="q-btn q-btn-primary q-submit-action" onClick={submitCurrent}>
+                提交
+              </button>
+            )}
           </div>
         </div>
 
@@ -607,13 +733,13 @@ export function QuizView({ sendEvent }: QuizViewProps) {
                 </div>
               )}
               {(peekIds[question.id] || grade?.status === "skipped") && renderAnswerReveal(question, grade)}
-              {renderAttemptHistory(questionAttempts[question.id] ?? [])}
+              {renderAttemptHistory(question, questionAttempts[question.id] ?? [])}
               <div className="q-actions">
                 <button type="button" className="q-btn q-btn-ghost" onClick={() => togglePeekBatch(question.id)}>
-                  {peekIds[question.id] ? "隐藏答案" : "查看答案"}
+                  {peekIds[question.id] ? "隐藏答案" : "看答案"}
                 </button>
                 <button type="button" className="q-btn q-btn-ghost" onClick={() => retryQuestion(question.id)}>
-                  重做本题
+                  重做
                 </button>
               </div>
             </div>

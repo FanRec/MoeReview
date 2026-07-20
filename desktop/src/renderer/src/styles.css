@@ -266,136 +266,20 @@
 }
 
 /* ============================================================
- * 桌面端外壳 + 自定义标题栏(frameless)
- * 简约 + 实用 + 萌:圆润按钮、柔和 hover、小爪印 logo
+ * 桌面端外壳(系统标题栏版)
+ * 保留系统标题栏,视口 = 内容区,web 端样式无需任何适配
  * ============================================================ */
 .mr-desktop-shell {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
+  position: fixed;
+  inset: 0;
   overflow: hidden;
 }
 
-/* 内容区:absolute 定位到 TitleBar 下方(避开 36px 标题栏)。
- * transform 使本元素成为后代 position:fixed 的包含块,这样 web 端所有 fixed 元素
- * (workspace-nav/drawer/scrim/toast)都相对 main(TitleBar 下方区域)定位,
- * 不会盖到 TitleBar 上,也不会出现"fixed 相对视口导致偏移 36px"的问题。
- */
 .mr-desktop-main {
   position: absolute;
-  top: 36px;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   overflow: hidden;
-  transform: translateZ(0);
 }
 
-/* 覆盖 web 端的 100dvh:视口含 TitleBar,100dvh 会超出 main 36px。
- * main 已是 fixed 后代的包含块,但 .app 的 height:100dvh 仍相对视口,
- * 改为 100% 相对 main(.app 是 main 的直接子元素,撑满 main)。
- */
-.app {
-  height: 100% !important;
-}
+/* 系统标题栏:不需要自定义标题栏样式 */
 
-/* 侧边导航用 100dvh,同样改为 100% 相对 context-rail 的父级(workspace-nav,已撑满 main) */
-.context-rail {
-  height: 100% !important;
-}
-
-.mr-titlebar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 36px;
-  padding: 0 8px 0 14px;
-  background: #f6f8fb;
-  border-bottom: 1px solid #e5e7eb;
-  -webkit-app-region: drag;
-  user-select: none;
-  flex-shrink: 0;
-}
-
-.mr-titlebar-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: #57606a;
-  font-weight: 500;
-}
-
-.mr-titlebar-logo {
-  font-size: 16px;
-  line-height: 1;
-}
-
-.mr-titlebar-name {
-  letter-spacing: 0.3px;
-}
-
-.mr-titlebar-controls {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  -webkit-app-region: no-drag;
-}
-
-.mr-titlebar-btn {
-  width: 28px;
-  height: 28px;
-  border: none;
-  background: transparent;
-  color: #57606a;
-  border-radius: 6px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.12s ease, color 0.12s ease;
-  padding: 0;
-}
-
-.mr-titlebar-btn:hover {
-  background: #eaeef2;
-  color: #1f2328;
-}
-
-.mr-titlebar-btn:active {
-  background: #d8dde3;
-}
-
-.mr-titlebar-close:hover {
-  background: #ffd6e0;
-  color: #c9374a;
-}
-
-.mr-titlebar-close:active {
-  background: #ffbdcc;
-}
-
-/* dark mode 适配(跟随系统,与 web 端主题变量解耦) */
-@media (prefers-color-scheme: dark) {
-  .mr-titlebar {
-    background: #1a1d23;
-    border-bottom-color: #2a2d33;
-  }
-  .mr-titlebar-title {
-    color: #8b949e;
-  }
-  .mr-titlebar-btn {
-    color: #8b949e;
-  }
-  .mr-titlebar-btn:hover {
-    background: #2a2d33;
-    color: #e6edf3;
-  }
-  .mr-titlebar-btn:active {
-    background: #353941;
-  }
-  .mr-titlebar-close:hover {
-    background: #5c1f2a;
-    color: #ff9eb1;
-  }
-}

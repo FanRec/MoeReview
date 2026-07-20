@@ -1,5 +1,5 @@
 // desktop/src/main/index.ts
-import { app, BrowserWindow, Menu, ipcMain, nativeImage } from "electron";
+import { app, BrowserWindow, Menu } from "electron";
 import { join } from "node:path";
 import { startHubBridge, stopHubBridge, isHubRunning } from "./hub-bridge";
 import { setupSingleInstance } from "./single-instance";
@@ -61,7 +61,6 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
 
   registerConfigIpc();
-  registerWindowControlsIpc();
 
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -72,7 +71,8 @@ app.whenReady().then(async () => {
     backgroundColor: "#f6f8fb",
     title: "MoeReview",
     autoHideMenuBar: true,
-    frame: false, // 自定义标题栏(frameless)
+    // 保留系统标题栏:视口 = 内容区(不含标题栏),web 端的 100dvh / position:fixed
+    // 都正确工作,不需要任何 CSS hack。菜单栏用 autoHideMenuBar 隐藏(按 Alt 才显示)。
     webPreferences: {
       preload: join(__dirname, "../preload/index.mjs"),
       contextIsolation: true,
@@ -92,9 +92,7 @@ app.whenReady().then(async () => {
     // quitting=true 时放行,真正关闭
   });
 
-  // 最大化状态变化 → 通知 renderer 切换按钮图标
-  mainWindow.on("maximize", () => mainWindow?.webContents.send("window:maximizeChange", true));
-  mainWindow.on("unmaximize", () => mainWindow?.webContents.send("window:maximizeChange", false));
+  // 系统标题栏自带最小化/最大化/关闭按钮,不需要自定义 IPC
 
   mainWindow.once("ready-to-show", () => {
     splashWindow?.close();
@@ -113,22 +111,6 @@ app.whenReady().then(async () => {
     await mainWindow.loadFile(join(__dirname, "../renderer/index.html"));
   }
 });
-
-/** 窗口控制 IPC:renderer 标题栏按钮通过此通道调用 */
-function registerWindowControlsIpc(): void {
-  ipcMain.handle("window:minimize", () => mainWindow?.minimize());
-  ipcMain.handle("window:toggleMaximize", () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMaximized()) mainWindow.unmaximize();
-    else mainWindow.maximize();
-    return mainWindow.isMaximized();
-  });
-  ipcMain.handle("window:isMaximized", () => mainWindow?.isMaximized() ?? false);
-  ipcMain.handle("window:close", () => {
-    // 标题栏关闭按钮 = 最小化到托盘(与系统托盘行为一致)
-    mainWindow?.hide();
-  });
-}
 
 app.on("window-all-closed", () => {
   // 关闭所有窗口时不退出(因为托盘还在),macOS 行为类似
