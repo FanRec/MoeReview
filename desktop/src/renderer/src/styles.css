@@ -282,29 +282,22 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  /* 关键:transform 不为 none 时,本元素成为后代 position:fixed 的包含块。
-   * 这样 web 端所有 fixed 元素(toast/modal/drawer/scrim)相对 main 定位,
-   * 而非整个窗口视口,避免盖到 TitleBar 上或位置偏移。
-   */
-  transform: translateZ(0);
 }
 
-/* .app 用 absolute 撑满 .mr-desktop-main,覆盖 web 端的 100dvh。
- * 根因:web 端 .app { height: 100dvh } 直接相对视口,但桌面端视口含 TitleBar 36px,
- * 直接用 100dvh 会超出 36px,导致 .app-main 的 grid 1fr 行算不出值,InputBar 位置错乱。
- * 用 absolute inset:0 让 .app 拿到确定高度(= main 高度 = 视口 - TitleBar),
- * 百分比高度在 flex item 上不可靠,absolute 才稳。
+/* 覆盖 web 端的 100vh / 100dvh:视口含 TitleBar 36px,减去后正好是内容区高度。
+ * 不用 transform 包含块技巧(会让 InputBar 的 absolute 定位上下文变化,导致偏下被截断;
+ * 也会让 fixed drawer 相对 main 而非视口,关闭后留空白)。
+ * 让 fixed 元素继续相对视口(会盖到 TitleBar 上方 36px,但只在 modal/scrim 显示时,
+ * 用户本来就不操作 TitleBar,可接受)。
+ * .app 高度对了,.app-main grid 的 1fr 行就能算出值,InputBar 位置就对了。
  */
-.mr-desktop-main > .app {
-  position: absolute !important;
-  inset: 0 !important;
-  height: auto !important;
-  width: auto !important;
+.app {
+  height: calc(100vh - 36px) !important;
 }
 
-/* 侧边导航用了 100dvh,覆盖为 100% 相对 Sidebar( Sidebar 在 .app grid 里撑满高度) */
+/* 侧边导航用 100dvh,同样减去 TitleBar 高度 */
 .context-rail {
-  height: 100% !important;
+  height: calc(100dvh - 36px) !important;
 }
 
 .mr-titlebar {

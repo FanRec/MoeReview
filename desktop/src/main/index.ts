@@ -135,12 +135,21 @@ app.on("window-all-closed", () => {
   // 但如果用户是真正退出(quitting),则走 before-quit 流程
 });
 
+let hubStopping = false;
 app.on("before-quit", async (event) => {
-  if (isHubRunning()) {
-    markQuitting();
-    event.preventDefault();
-    await stopHubBridge();
-    destroyTray();
-    app.quit();
+  // 已经在停止中或已停止,放行退出
+  if (hubStopping || !isHubRunning()) {
+    return;
   }
+  // 首次进入:阻止退出,异步 stop Hub 后再 quit
+  hubStopping = true;
+  markQuitting();
+  event.preventDefault();
+  try {
+    await stopHubBridge();
+  } catch (err) {
+    console.error("[moereview-desktop] Hub stop failed:", err);
+  }
+  destroyTray();
+  app.quit(); // 再次触发 before-quit,但此时 hubStopping=true 直接放行
 });
