@@ -70,6 +70,10 @@
   --mr-size-sidebar-width: 280px;
   --mr-size-layout-max-width: 1200px;
 
+  /* 视口高度变量:web 端 = 100dvh;桌面端 frameless 时覆盖为 calc(100dvh - 36px)
+   * 让所有依赖视口高度的元素(.app/drawer/scrim 等)在桌面端自动避开 TitleBar */
+  --mr-viewport-height: 100dvh;
+
   --mr-effect-border-width: 1px;
   --mr-effect-shadow-card: 0 2px 4px -1px rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
   --mr-effect-shadow-floating: 0 24px 70px rgba(31, 42, 56, 0.14), 0 3px 12px rgba(31, 42, 56, 0.07);

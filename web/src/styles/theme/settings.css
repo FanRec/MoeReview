@@ -12,7 +12,7 @@
 
 .theme-settings-drawer {
   width: min(440px, 100vw);
-  height: 100dvh;
+  height: var(--mr-viewport-height);
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   color: var(--mr-color-text);

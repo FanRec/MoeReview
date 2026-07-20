@@ -8,6 +8,7 @@
  */
 import { Suspense, lazy, useEffect, useState } from "react";
 import { SetupWizard } from "./SetupWizard";
+import { TitleBar } from "./TitleBar";
 
 type BootstrapState =
   | { kind: "loading" }
@@ -67,6 +68,7 @@ export function DesktopBootstrap({ appLoader }: DesktopBootstrapProps): React.Re
 
   return (
     <div className="mr-desktop-shell">
+      <TitleBar />
       <div className="mr-desktop-main">
         {state.kind === "loading" && (
           <div className="mr-bootstrap">

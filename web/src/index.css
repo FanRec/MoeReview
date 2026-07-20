@@ -183,7 +183,7 @@ body {
 .app {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: var(--mr-viewport-height);
   max-width: var(--mr-size-layout-max-width);
   margin: 0 auto;
   background: var(--mr-color-page);

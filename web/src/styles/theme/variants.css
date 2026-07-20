@@ -51,8 +51,8 @@ code, pre, .q-code-area { font-family: var(--mr-font-code); }
   background: color-mix(in srgb, var(--mr-color-surface-muted) 78%, transparent);
 }
 
-[data-theme-navigation="floating"] .context-rail { height: calc(100dvh - 24px); margin: 12px; border: 1px solid var(--mr-color-border); border-radius: var(--mr-radius-panel); box-shadow: var(--mr-effect-shadow-floating); }
-[data-theme-navigation="floating"] .library-panel { top: 12px; left: calc(var(--mr-size-navigation-width) + 18px); height: calc(100dvh - 24px); border: 1px solid var(--mr-color-border); border-radius: var(--mr-radius-panel); }
+[data-theme-navigation="floating"] .context-rail { height: calc(var(--mr-viewport-height) - 24px); margin: 12px; border: 1px solid var(--mr-color-border); border-radius: var(--mr-radius-panel); box-shadow: var(--mr-effect-shadow-floating); }
+[data-theme-navigation="floating"] .library-panel { top: 12px; left: calc(var(--mr-size-navigation-width) + 18px); height: calc(var(--mr-viewport-height) - 24px); border: 1px solid var(--mr-color-border); border-radius: var(--mr-radius-panel); }
 
 /* Sidebar themes may use either a light or dark navigation surface. All icon
    states therefore derive from navigationText instead of fixed white values. */
