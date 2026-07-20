@@ -6,7 +6,7 @@
 
 /* ---------- Bootstrap 容器（loading / 错误） ---------- */
 .mr-bootstrap {
-  position: fixed;
+  position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
@@ -48,13 +48,14 @@
 
 /* ---------- 配置向导容器 ---------- */
 .mr-wizard {
-  position: fixed;
+  position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
   background: #f6f8fa;
+  overflow: auto;
 }
 
 .mr-wizard-card {
@@ -262,4 +263,124 @@
   color: #57606a;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+}
+
+/* ============================================================
+ * 桌面端外壳 + 自定义标题栏(frameless)
+ * 简约 + 实用 + 萌:圆润按钮、柔和 hover、小爪印 logo
+ * ============================================================ */
+.mr-desktop-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.mr-desktop-main {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.mr-desktop-main > * {
+  flex: 1;
+  min-height: 0;
+}
+
+.mr-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 8px 0 14px;
+  background: #f6f8fb;
+  border-bottom: 1px solid #e5e7eb;
+  -webkit-app-region: drag;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.mr-titlebar-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #57606a;
+  font-weight: 500;
+}
+
+.mr-titlebar-logo {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.mr-titlebar-name {
+  letter-spacing: 0.3px;
+}
+
+.mr-titlebar-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+
+.mr-titlebar-btn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: #57606a;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s ease, color 0.12s ease;
+  padding: 0;
+}
+
+.mr-titlebar-btn:hover {
+  background: #eaeef2;
+  color: #1f2328;
+}
+
+.mr-titlebar-btn:active {
+  background: #d8dde3;
+}
+
+.mr-titlebar-close:hover {
+  background: #ffd6e0;
+  color: #c9374a;
+}
+
+.mr-titlebar-close:active {
+  background: #ffbdcc;
+}
+
+/* dark mode 适配(跟随系统,与 web 端主题变量解耦) */
+@media (prefers-color-scheme: dark) {
+  .mr-titlebar {
+    background: #1a1d23;
+    border-bottom-color: #2a2d33;
+  }
+  .mr-titlebar-title {
+    color: #8b949e;
+  }
+  .mr-titlebar-btn {
+    color: #8b949e;
+  }
+  .mr-titlebar-btn:hover {
+    background: #2a2d33;
+    color: #e6edf3;
+  }
+  .mr-titlebar-btn:active {
+    background: #353941;
+  }
+  .mr-titlebar-close:hover {
+    background: #5c1f2a;
+    color: #ff9eb1;
+  }
 }

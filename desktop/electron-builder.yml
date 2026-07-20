@@ -14,7 +14,12 @@ extraResources:
   - from: ../mcp-server/dist
     to: mcp-server/dist
     filter: ["**/*"]
+  # 托盘图标(开发态与打包后路径都通过 process.resourcesPath 解析)
+  - from: build/tray-icon.png
+    to: tray-icon.png
 win:
   target:
     - target: dir
       arch: [x64]
+  # 应用图标:用户做好图后放 desktop/build/icon.ico 即可自动生效
+  # icon: build/icon.ico
