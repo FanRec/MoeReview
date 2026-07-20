@@ -289,23 +289,20 @@
   transform: translateZ(0);
 }
 
-.mr-desktop-main > * {
-  flex: 1;
-  min-height: 0;
-}
-
-/* 覆盖 web 端的 100vh / 100dvh:视口含 TitleBar 36px,直接用 100vh 会超出 main。
- * 改用 100% 相对父级,高度链:shell(100vh) → main(flex:1) → #root(100%) → .app(100%)。
+/* .app 用 absolute 撑满 .mr-desktop-main,覆盖 web 端的 100dvh。
+ * 根因:web 端 .app { height: 100dvh } 直接相对视口,但桌面端视口含 TitleBar 36px,
+ * 直接用 100dvh 会超出 36px,导致 .app-main 的 grid 1fr 行算不出值,InputBar 位置错乱。
+ * 用 absolute inset:0 让 .app 拿到确定高度(= main 高度 = 视口 - TitleBar),
+ * 百分比高度在 flex item 上不可靠,absolute 才稳。
  */
-#root {
-  height: 100% !important;
+.mr-desktop-main > .app {
+  position: absolute !important;
+  inset: 0 !important;
+  height: auto !important;
+  width: auto !important;
 }
 
-.app {
-  height: 100% !important;
-}
-
-/* 侧边导航用了 100dvh,同样覆盖 */
+/* 侧边导航用了 100dvh,覆盖为 100% 相对 Sidebar( Sidebar 在 .app grid 里撑满高度) */
 .context-rail {
   height: 100% !important;
 }
