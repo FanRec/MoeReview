@@ -13,7 +13,10 @@ interface DetectedAgent {
   kind: AgentKind;
   name: string;
   configPath: string;
+  /** 程序本身是否已安装(检测 exe/命令/注册表,而非配置文件) */
   installed: boolean;
+  /** MCP 配置文件是否已存在(之前已配过 MCP) */
+  configured: boolean;
 }
 
 interface WriteResult {
@@ -57,7 +60,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
     try {
       const list = await api.config.detectAgents();
       setAgents(list);
-      // 默认勾选所有已安装的
+      // 默认勾选程序已安装的(程序装了 + 还没配过 MoeReview 的最该配)
       setSelected(new Set(list.filter((a) => a.installed).map((a) => a.id)));
     } catch (err) {
       setDetectError(err instanceof Error ? err.message : String(err));
@@ -242,37 +245,50 @@ function DetectStep({
       <div className="mr-wizard-info">
         未检测到任何 MCP 客户端。
         <br />
-        请先安装 Claude Desktop / Claude CLI / Codex 中的一个,再运行本向导。
+        请先安装 Claude Desktop / Claude CLI / Codex / Cursor / Trae 中的一个,再运行本向导。
       </div>
     );
   }
 
   return (
     <>
-      {agents.map((agent) => (
-        <div className="mr-wizard-row" key={agent.id}>
-          <div>
-            <div className="mr-wizard-row-name">{agent.name}</div>
-            <div className="mr-wizard-row-meta">{agent.configPath}</div>
+      {agents.map((agent) => {
+        const { label, cls } = agentStatus(agent);
+        return (
+          <div className="mr-wizard-row" key={agent.id}>
+            <div>
+              <div className="mr-wizard-row-name">{agent.name}</div>
+              <div className="mr-wizard-row-meta">{agent.configPath}</div>
+            </div>
+            <span className={`mr-wizard-row-status ${cls}`}>{label}</span>
           </div>
-          <span
-            className={`mr-wizard-row-status ${
-              agent.installed
-                ? "mr-wizard-status-installed"
-                : "mr-wizard-status-missing"
-            }`}
-          >
-            {agent.installed ? "已安装" : "未安装"}
-          </span>
-        </div>
-      ))}
+        );
+      })}
       {!agents.some((a) => a.installed) && (
         <div className="mr-wizard-info">
-          未检测到已安装的客户端。请先安装至少一个,然后点击"重新检测"。
+          未检测到任何已安装的客户端程序。请先安装至少一个,然后点击"重新检测"。
+          <br />
+          <span style={{ fontSize: 12, color: "#57606a" }}>
+            提示:配置文件存在但程序未检测到时,可能是程序已被卸载但配置残留,仍可勾选写入。
+          </span>
         </div>
       )}
     </>
   );
+}
+
+/** 根据 installed/configured 组合返回状态标签和 CSS class */
+function agentStatus(agent: DetectedAgent): { label: string; cls: string } {
+  if (agent.installed && agent.configured) {
+    return { label: "已就绪", cls: "mr-wizard-status-installed" };
+  }
+  if (agent.installed && !agent.configured) {
+    return { label: "待配置", cls: "mr-wizard-status-missing" };
+  }
+  if (!agent.installed && agent.configured) {
+    return { label: "程序缺失", cls: "mr-wizard-status-error" };
+  }
+  return { label: "未安装", cls: "mr-wizard-status-missing" };
 }
 
 function SelectStep({
@@ -290,40 +306,58 @@ function SelectStep({
   return (
     <>
       <div className="mr-wizard-info">
-        勾选要配置 MoeReview 的客户端(可多选)。未安装的也可以勾选,会自动创建配置文件。
+        勾选要配置 MoeReview 的客户端(可多选)。程序未安装的也可勾选,会自动创建配置文件。
       </div>
       {installed.length > 0 && (
-        <div className="mr-wizard-section-title">已安装</div>
+        <div className="mr-wizard-section-title">程序已安装</div>
       )}
-      {installed.map((agent) => (
-        <label className="mr-wizard-row mr-wizard-check" key={agent.id}>
-          <div>
-            <div className="mr-wizard-row-name">{agent.name}</div>
-            <div className="mr-wizard-row-meta">{agent.configPath}</div>
-          </div>
-          <input
-            type="checkbox"
-            checked={selected.has(agent.id)}
-            onChange={() => onToggle(agent.id)}
-          />
-        </label>
-      ))}
+      {installed.map((agent) => {
+        const { label, cls } = agentStatus(agent);
+        return (
+          <label className="mr-wizard-row mr-wizard-check" key={agent.id}>
+            <div>
+              <div className="mr-wizard-row-name">{agent.name}</div>
+              <div className="mr-wizard-row-meta">{agent.configPath}</div>
+            </div>
+            <span
+              className={`mr-wizard-row-status ${cls}`}
+              style={{ marginRight: 10 }}
+            >
+              {label}
+            </span>
+            <input
+              type="checkbox"
+              checked={selected.has(agent.id)}
+              onChange={() => onToggle(agent.id)}
+            />
+          </label>
+        );
+      })}
       {notInstalled.length > 0 && (
-        <div className="mr-wizard-section-title">未安装(仍可写入配置)</div>
+        <div className="mr-wizard-section-title">程序未安装(仍可写入配置)</div>
       )}
-      {notInstalled.map((agent) => (
-        <label className="mr-wizard-row mr-wizard-check" key={agent.id}>
-          <div>
-            <div className="mr-wizard-row-name">{agent.name}</div>
-            <div className="mr-wizard-row-meta">{agent.configPath}</div>
-          </div>
-          <input
-            type="checkbox"
-            checked={selected.has(agent.id)}
-            onChange={() => onToggle(agent.id)}
-          />
-        </label>
-      ))}
+      {notInstalled.map((agent) => {
+        const { label, cls } = agentStatus(agent);
+        return (
+          <label className="mr-wizard-row mr-wizard-check" key={agent.id}>
+            <div>
+              <div className="mr-wizard-row-name">{agent.name}</div>
+              <div className="mr-wizard-row-meta">{agent.configPath}</div>
+            </div>
+            <span
+              className={`mr-wizard-row-status ${cls}`}
+              style={{ marginRight: 10 }}
+            >
+              {label}
+            </span>
+            <input
+              type="checkbox"
+              checked={selected.has(agent.id)}
+              onChange={() => onToggle(agent.id)}
+            />
+          </label>
+        );
+      })}
     </>
   );
 }
